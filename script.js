@@ -1,0 +1,1753 @@
+(() => {
+  const MAX_PLAYERS = 4;
+  const MATCH_DURATION = 150;
+  const SEEKER_VIEW_RANGE = 13.5;
+  const WORLD = { halfW: 36, halfD: 28 };
+  const PLAYER_RADIUS = 0.65;
+
+  const THEMES = {
+    1: {
+      id: 1, name: "Ashen Manor", tag: "SCARY REALM",
+      desc: "Single & multi-storey manor wings with stairs, flowing river & tombstones.",
+      sky: 0x6b6387, fog: 0x7c7499, sunColor: 0xffd2b0, sunIntensity: 2.8,
+      hemiSky: 0xd9d2f5, hemiGround: 0x4b4759, groundHex: "#666b6e",
+      waterColor: 0x3b6e8c, bridgeColor: 0x8c5a3c, treeLeaf: 0x3e6b5c, mtnColor: 0x575266,
+      houseHex: 0x8e86a3, roofHex: 0xa84b63, doorHex: 0x8c5332, lampColor: 0xffb36b,
+      propStyle: "manor",
+      river: { axis: "z", pos: 0, width: 6.2 },
+      bridges: [{ x: 0, z: -14, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 0, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 14, w: 9.0, d: 5.4, h: 1.0 }],
+      houses: [
+        { x: -20, z: -12, w: 12, d: 10, storeys: 1, doors: ["south", "east"] },
+        { x: 20, z: -12, w: 12, d: 10, storeys: 2, doors: ["south", "west"] },
+        { x: -20, z: 12, w: 12, d: 10, storeys: 3, doors: ["north", "east"] },
+        { x: 20, z: 12, w: 12, d: 10, storeys: 2, doors: ["north", "west"] }
+      ],
+      towers: [
+        { x: -10, z: -2, w: 5.0, d: 5.0, h: 6.2, color: 0x7a5c78 },
+        { x: 10, z: 2, w: 5.0, d: 5.0, h: 7.4, color: 0x7a5c78 }
+      ],
+      trees: [[-30, -21], [-10, -22], [11, -22], [30, -21], [-30, 21], [-10, 22], [11, 22], [30, 21], [-29, 0], [29, 0]]
+    },
+    2: {
+      id: 2, name: "Dreamland Citadel", tag: "DREAM REALM",
+      desc: "Horizontal crystal stream, 1–3 storey pastel manors, stairs & blossom meadows.",
+      sky: 0xbae3ff, fog: 0xd9f0ff, sunColor: 0xfff8e0, sunIntensity: 2.9,
+      hemiSky: 0xfff0fc, hemiGround: 0x89a9cc, groundHex: "#7ec49b",
+      waterColor: 0x67d3f2, bridgeColor: 0xf5b7d2, treeLeaf: 0xf4a7c8, mtnColor: 0x8caed6,
+      houseHex: 0xfce4f0, roofHex: 0x9d8df1, doorHex: 0xf5b5d6, lampColor: 0xfff0ad,
+      propStyle: "dream",
+      river: { axis: "x", pos: 0, width: 6.0 },
+      bridges: [{ x: -18, z: 0, w: 5.8, d: 8.8, h: 1.0 }, { x: 18, z: 0, w: 5.8, d: 8.8, h: 1.0 }],
+      houses: [
+        { x: 0, z: -14, w: 14, d: 9.5, storeys: 3, doors: ["west", "east", "south"] },
+        { x: -24, z: 13, w: 11, d: 9.5, storeys: 1, doors: ["north", "east"] },
+        { x: 24, z: 13, w: 11, d: 9.5, storeys: 2, doors: ["north", "west"] }
+      ],
+      towers: [
+        { x: 0, z: 14, w: 5.4, d: 5.4, h: 7.8, color: 0xc4b5fd },
+        { x: -24, z: -14, w: 4.8, d: 4.8, h: 5.6, color: 0xf9a8d4 },
+        { x: 24, z: -14, w: 4.8, d: 4.8, h: 6.6, color: 0xf9a8d4 }
+      ],
+      trees: [[-13, -15], [13, -15], [-31, -6], [31, -6], [-12, 14], [12, 14], [-30, 22], [30, 22]]
+    },
+    3: {
+      id: 3, name: "Neon Grid Hub", tag: "FUTURE REALM",
+      desc: "Flowing coolant canal, single & multi-storey cyber blocks, stairs & holo-pylons.",
+      sky: 0x3b6e9c, fog: 0x528ab8, sunColor: 0xd9f4ff, sunIntensity: 2.8,
+      hemiSky: 0x99e6ff, hemiGround: 0x3a546e, groundHex: "#436373",
+      waterColor: 0x22d3ee, bridgeColor: 0x38bdf8, treeLeaf: 0x2dd4bf, mtnColor: 0x36506b,
+      houseHex: 0x4c657d, roofHex: 0x0ea5e9, doorHex: 0x38bdf8, lampColor: 0x67e8f9,
+      propStyle: "neon",
+      river: { axis: "z", pos: 10, width: 6.0 },
+      bridges: [{ x: 10, z: -10, w: 8.8, d: 5.2, h: 1.0 }, { x: 10, z: 10, w: 8.8, d: 5.2, h: 1.0 }],
+      houses: [
+        { x: -19, z: -13, w: 13, d: 9.5, storeys: 2, doors: ["south", "east"] },
+        { x: -19, z: 13, w: 13, d: 9.5, storeys: 1, doors: ["north", "east"] },
+        { x: 24, z: 0, w: 11.5, d: 12, storeys: 3, doors: ["north", "south", "west"] }
+      ],
+      towers: [
+        { x: -4, z: 0, w: 5.4, d: 5.4, h: 7.5, color: 0x0284c7 },
+        { x: 24, z: -17, w: 4.8, d: 4.8, h: 5.8, color: 0x0ea5e9 }
+      ],
+      trees: [[-31, -21], [-31, 0], [-31, 21], [-4, -18], [-4, 18], [24, 19], [28, -21]]
+    }
+  };
+
+  const HERO_PRESETS = [
+    { armor: 0x10b981, trim: 0xa7f3d0, cape: 0x047857, hair: 0x064e3b },
+    { armor: 0x0ea5e9, trim: 0xbae6fd, cape: 0x0369a1, hair: 0x0c4a6e },
+    { armor: 0x14b8a6, trim: 0x99f6e4, cape: 0x0f766e, hair: 0x134e4a },
+    { armor: 0x22c55e, trim: 0xdcfce7, cape: 0x15803d, hair: 0x14532d }
+  ];
+
+  const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("aether_veil_realms_v1") : null;
+  const clientId = "p_" + Math.random().toString(36).slice(2, 8);
+  const SYNC_STORAGE_KEY = "aether_veil_room_state_v1";
+
+  const SUPABASE_URL = "https://jnirsxpldfnwjlaijncz.supabase.co";
+  // Paste your Supabase Publishable / anon key from Project Settings -> API:
+  const SUPABASE_ANON_KEY = "sb_publishable_UMrqQzxJ4yVcoXbftbai-w_gWLMJD9Q";
+
+  function normalizeRoomId(raw) {
+    const cleaned = (raw || "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16);
+    return cleaned || "";
+  }
+
+  function getInitialRoomId() {
+    const qMatch = (window.location.search || "").match(/[?&]room=([A-Za-z0-9_-]{2,16})/i);
+    if (qMatch) return normalizeRoomId(qMatch[1]);
+    const hMatch = (window.location.hash || "").match(/(?:room|party)=([A-Za-z0-9_-]{2,16})/i);
+    if (hMatch) return normalizeRoomId(hMatch[1]);
+    const saved = normalizeRoomId(localStorage.getItem("aether_veil_room_id") || "");
+    return saved || "AEG-" + Math.random().toString(36).slice(2, 5).toUpperCase();
+  }
+
+  let partyCode = getInitialRoomId();
+  function setPartyCode(newId, updateUrl = true) {
+    const norm = normalizeRoomId(newId) || ("AEG-" + Math.random().toString(36).slice(2, 5).toUpperCase());
+    partyCode = norm;
+    try { localStorage.setItem("aether_veil_room_id", partyCode); } catch (_) {}
+    const inp = document.getElementById("room-id-input");
+    if (inp && inp.value.toUpperCase() !== partyCode) inp.value = partyCode;
+    if (updateUrl) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("room", partyCode);
+        history.replaceState(null, "", url.toString());
+      } catch (_) {}
+    }
+    connectSupabaseRoom(partyCode);
+  }
+
+  let supaClient = null;
+  let roomChannel = null;
+  let supaOnline = false;
+
+  function updateSyncPill(online, detail = "") {
+    supaOnline = !!online;
+    const pill = document.querySelector(".sync-pill");
+    if (!pill) return;
+    const dot = pill.querySelector(".pulse-dot");
+    if (dot) dot.style.background = online ? "#34d399" : "#f59e0b";
+    let lbl = pill.querySelector(".sync-detail");
+    if (!lbl) {
+      lbl = document.createElement("span");
+      lbl.className = "sync-detail";
+      lbl.style.opacity = "0.85";
+      lbl.style.fontSize = "10px";
+      pill.appendChild(lbl);
+    }
+    lbl.textContent = detail ? "· " + detail : "";
+    pill.title = "Room ID: " + partyCode + (detail ? " (" + detail + ")" : "");
+  }
+
+  function hasValidSupabaseConfig() {
+    return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== "PASTE_YOUR_SUPABASE_ANON_KEY_HERE" && !SUPABASE_ANON_KEY.includes("PASTE_") && window.supabase && typeof window.supabase.createClient === "function");
+  }
+
+  function trackPresenceState() {
+    if (!roomChannel || !supaOnline) return;
+    roomChannel.track({
+      id: clientId,
+      name: state.playerName,
+      preferredRole: state.preferredRole,
+      roomId: state.currentRoomId || null,
+      status: state.match && !state.match.ended ? "playing" : "waiting",
+      ts: Date.now()
+    }).catch(() => {});
+  }
+
+  function syncLobbyFromPresence(presenceObj) {
+    if (!presenceObj || typeof presenceObj !== "object") return;
+    const entries = [];
+    Object.values(presenceObj).forEach(list => {
+      if (Array.isArray(list)) list.forEach(item => { if (item && item.id) entries.push(item); });
+    });
+    // Keep any local bots in current room
+    state.rooms.forEach(r => {
+      const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
+      const bots = r.players.filter(p => p.isBot);
+      const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
+      r.players = humans.concat(bots).slice(0, cap);
+      if (!r.hostId && humans.length) r.hostId = humans[0].id;
+      const otherSeeker = humans.find(h => h.preferredRole === "seeker" && h.id !== clientId);
+      r.seekerTakenBy = otherSeeker ? otherSeeker.id : (r.seekerTakenBy === clientId ? clientId : null);
+      if (r.players.length >= cap && humans.some(h => h.status === "playing")) {
+        r.status = "playing";
+      }
+    });
+    syncRoleButtons();
+    if (state.screen === "lobby") renderLobby();
+    if (state.currentRoomId) {
+      syncWaitingOverlay();
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (room) {
+        const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+        if (room.players.length >= cap && (!state.match || state.match.ended)) {
+          scheduleMatchStart(room);
+        }
+      }
+    }
+  }
+
+  function sendNetPacket(kind, payload) {
+    const msg = JSON.stringify({ kind, party: partyCode, sender: clientId, ts: Date.now(), payload });
+    if (channel) { try { channel.postMessage({ type: "net_pkt", raw: msg }); } catch (_) {} }
+    try { localStorage.setItem(SYNC_STORAGE_KEY + "_pkt_" + partyCode, msg); } catch (_) {}
+    if (roomChannel && supaOnline) {
+      try {
+        roomChannel.send({ type: "broadcast", event: "game", payload: { kind, sender: clientId, payload } });
+      } catch (_) {}
+    }
+  }
+
+  function handleNetPacket(raw) {
+    try {
+      const pkt = typeof raw === "string" ? JSON.parse(raw) : raw;
+      if (!pkt || pkt.sender === clientId) return;
+      if (pkt.kind === "rooms_sync" && pkt.payload && Array.isArray(pkt.payload.rooms)) {
+        applyRemoteRooms(pkt.payload.rooms);
+      } else if (pkt.kind === "match_start" && pkt.payload) {
+        const { roomId, players, seekerId } = pkt.payload;
+        const room = state.rooms.find(r => r.id === roomId);
+        if (room && state.currentRoomId === roomId && (!state.match || state.match.ended)) {
+          startMatch(room, { players, seekerId });
+        }
+      } else if (pkt.kind === "player_state" && state.match && pkt.payload) {
+        const ps = pkt.payload;
+        let target = state.match.players.find(p => p.id === ps.id);
+        if (!target && ps.id) {
+          target = {
+            id: ps.id, name: ps.name || "Ally", isBot: false, role: ps.role || "hider",
+            x: ps.x, y: ps.y, z: ps.z, tx: ps.x, ty: ps.y, tz: ps.z, tyaw: ps.yaw || 0,
+            vy: 0, grounded: true, yaw: ps.yaw || 0, caught: !!ps.caught,
+            dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: ps.veilTimer || 0, scanTimer: 0, botTimer: 0, botAngle: 0
+          };
+          state.match.players.push(target);
+          rebuildPlayerMeshes();
+        }
+        if (target && target.id !== clientId) {
+          const dtNet = Math.max(0.016, (Date.now() - (target._lastPktTs || Date.now())) / 1000);
+          if (target._lastPktTs) {
+            target.vx = Math.max(-18, Math.min(18, (ps.x - (target.tx ?? ps.x)) / dtNet));
+            target.vz = Math.max(-18, Math.min(18, (ps.z - (target.tz ?? ps.z)) / dtNet));
+          }
+          target._lastPktTs = Date.now();
+          target.tx = ps.x; target.ty = ps.y; target.tz = ps.z; target.tyaw = ps.yaw || 0;
+          if (target._netInit === undefined) {
+            target.x = ps.x; target.y = ps.y; target.z = ps.z; target.yaw = ps.yaw || 0;
+            target._netInit = true;
+          }
+          target.caught = !!ps.caught; target.veilTimer = ps.veilTimer || 0;
+          if ((ps.scanTimer || 0) > (target.scanTimer || 0)) { target.scanTimer = ps.scanTimer; pulseWaveTimer = 1.35; }
+        }
+      } else if (pkt.kind === "door_toggle" && pkt.payload) {
+        const d = doors.find(x => x.id === pkt.payload.id);
+        if (d) d.open = !!pkt.payload.open;
+      }
+    } catch (_) {}
+  }
+
+  let connectSeq = 0;
+  let reconnectTimer = null;
+  function connectSupabaseRoom(roomId) {
+    if (!hasValidSupabaseConfig()) {
+      updateSyncPill(false, "Add anon key");
+      return;
+    }
+    const seq = ++connectSeq;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    try {
+      if (!supaClient) supaClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      const prevChannel = roomChannel;
+      roomChannel = null;
+      supaOnline = false;
+      updateSyncPill(false, "Connecting");
+      if (prevChannel) {
+        prevChannel.unsubscribe().catch(() => {});
+        try { supaClient.removeChannel(prevChannel); } catch (_) {}
+      }
+      const ch = supaClient.channel("aether-veil:" + roomId, {
+        config: { broadcast: { self: false }, presence: { key: clientId } }
+      });
+      ch
+        .on("presence", { event: "sync" }, () => {
+          if (seq !== connectSeq) return;
+          syncLobbyFromPresence(ch.presenceState());
+        })
+        .on("broadcast", { event: "game" }, ({ payload }) => {
+          if (seq !== connectSeq || !payload) return;
+          handleNetPacket({ kind: payload.kind, sender: payload.sender, payload: payload.payload });
+        })
+        .subscribe(async (status, err) => {
+          if (seq !== connectSeq) return;
+          if (status === "SUBSCRIBED") {
+            roomChannel = ch;
+            updateSyncPill(true, "Online");
+            await trackPresenceState();
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            const msg = (err && err.message) ? err.message : status;
+            updateSyncPill(false, msg.slice(0, 18));
+            reconnectTimer = setTimeout(() => {
+              if (seq === connectSeq && partyCode === roomId) connectSupabaseRoom(roomId);
+            }, 2000);
+          } else if (status === "CLOSED") {
+            // If we were previously online on this same room, auto-rejoin instead of staying stuck on CLOSED
+            if (roomChannel === ch) {
+              roomChannel = null;
+              supaOnline = false;
+              updateSyncPill(false, "Reconnecting");
+              reconnectTimer = setTimeout(() => {
+                if (seq === connectSeq && partyCode === roomId) connectSupabaseRoom(roomId);
+              }, 1200);
+            }
+          }
+        });
+    } catch (_) {
+      updateSyncPill(false, "Offline");
+    }
+  }
+
+  function initOnlineRelays() {
+    const inp = document.getElementById("room-id-input");
+    if (inp) {
+      inp.value = partyCode;
+      inp.addEventListener("change", () => setPartyCode(inp.value, true));
+      inp.addEventListener("keydown", e => {
+        if (e.key === "Enter") { e.preventDefault(); setPartyCode(inp.value, true); }
+      });
+    }
+    const createBtn = document.getElementById("btn-create-room");
+    if (createBtn) {
+      createBtn.addEventListener("click", () => {
+        const fresh = "AEG-" + Math.random().toString(36).slice(2, 5).toUpperCase();
+        setPartyCode(fresh, true);
+        showBanner("Created Room ID: " + partyCode, 2200);
+        playSfx("click");
+      });
+    }
+    const copyBtn = document.getElementById("btn-copy-room");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("room", partyCode);
+        const shareText = url.toString();
+        try { await navigator.clipboard.writeText(shareText); } catch (_) {}
+        showBanner("Copied invite for Room " + partyCode, 2200);
+        playSfx("click");
+      });
+    }
+    const refreshBtn = document.getElementById("btn-refresh-lobby");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", () => refreshLobbyNow(true));
+    }
+    setPartyCode(partyCode, true);
+  }
+
+  const LANGS = ["en", "zh-TW", "vi"];
+  const LANG_LABELS = { en: "EN", "zh-TW": "繁中", vi: "VI" };
+  const I18N = {
+    en: {
+      crest_kicker: "THREE REALMS • SINGLE-LAYER 3D",
+      game_title: "Aether Veil",
+      hero_label: "Hero",
+      role_auto: "AUTO", role_hider: "HIDER", role_seeker: "SEEKER",
+      realm_sync: "Realm Sync", fullscreen: "Fullscreen", fullscreen_short: "FULLSCREEN",
+      lobby_foot: "Enterable Houses • Interior Staircases • Smooth Flowing Rivers • Themed Ground Props",
+      lobby_btn: "LOBBY", lobby_btn_cap: "Lobby",
+      gate_assembly: "GATE ASSEMBLY", your_role: "Your Role:",
+      summon_bots: "Summon Spirit Allies", return_lobby: "Return to Lobby",
+      chronicle: "CHRONICLE", reenter_gate: "Re-Enter Gate",
+      rotate_title: "Rotate to Landscape",
+      rotate_desc: "Aether Veil 3D is tuned for landscape Fullscreen play. Tap below to continue in portrait.",
+      continue_anyway: "Continue Anyway",
+      btn_door: "DOOR", btn_jump: "JUMP", btn_dash: "DASH",
+      skill_veil: "VEIL", skill_pulse: "PULSE", skill_veil_cap: "PRISM VEIL", skill_pulse_cap: "AETHER PULSE",
+      ready: "Ready", near: "Near", toggle: "Toggle", roof: "Roof", air: "Air", tower: "Tower",
+      hidden_suffix: "Hidden",
+      floor_ground: "G", floor_level: "F{n}", floor_roof: "R",
+      enter_gate: "Enter Gate", gate_sealed: "Gate Sealed",
+      wait_subtitle: "Heroes Assembled: {n}/{max} — Auto-starts when full.",
+      slot_label: "Slot {n}", empty_slot: "Empty", spirit_tag: " (Spirit)",
+      match_hint: "{room}: Open doors to enter houses; use interior stairs for upper storeys!",
+      door_walk_hint: "Walk up to a ground door to open/close it.",
+      door_opened: "Door opened — walk straight inside!", door_closed: "Door closed.",
+      veil_active: "Prism Veil active!", pulse_active: "Aether Pulse — Hiders briefly revealed!",
+      found_msg: "{name} was found!",
+      win_seeker: "The Seeker caught every Hider!", win_hider: "{n} Hider(s) stayed hidden until dawn!",
+      victory: "Victory!", match_complete: "Match Complete", hunter: "Hunter", found: "Found", hidden: "Hidden",
+      cam_prefix: "CAM: ", cam_follow: "FOLLOW", cam_still: "STILL",
+      room_1_name: "Ashen Manor", room_1_tag: "SCARY REALM",
+      room_1_desc: "Single & multi-storey manor wings with interior stairs, flowing river & tombstones.",
+      room_2_name: "Dreamland Citadel", room_2_tag: "DREAM REALM",
+      room_2_desc: "Horizontal crystal stream, 1–3 storey pastel manors, interior stairs & blossoms.",
+      room_3_name: "Neon Grid Hub", room_3_tag: "FUTURE REALM",
+      room_3_desc: "Flowing coolant canal, single & multi-storey cyber blocks, stairs & holo-pylons."
+    },
+    "zh-TW": {
+      crest_kicker: "三大秘境 • 單層 3D",
+      game_title: "以太面紗",
+      hero_label: "勇者",
+      role_auto: "自動", role_hider: "躲藏者", role_seeker: "尋找者",
+      realm_sync: "秘境同步", fullscreen: "全螢幕", fullscreen_short: "全螢幕",
+      lobby_foot: "可進入房屋 • 室內樓梯 • 平滑流動河川 • 主題地表物件",
+      lobby_btn: "大廳", lobby_btn_cap: "返回大廳",
+      gate_assembly: "傳送門集結", your_role: "你的身分：",
+      summon_bots: "召喚靈魂夥伴", return_lobby: "返回大廳",
+      chronicle: "戰績紀錄", reenter_gate: "重新進場",
+      rotate_title: "請轉為橫向",
+      rotate_desc: "以太面紗 3D 針對橫向全螢幕最佳化；點擊下方可繼續直向遊玩。",
+      continue_anyway: "仍要繼續",
+      btn_door: "開門", btn_jump: "跳躍", btn_dash: "衝刺",
+      skill_veil: "隱匿", skill_pulse: "脈衝", skill_veil_cap: "稜鏡隱匿", skill_pulse_cap: "以太脈衝",
+      ready: "就緒", near: "靠近", toggle: "切換", roof: "屋頂", air: "空中", tower: "高塔",
+      hidden_suffix: "未尋獲",
+      floor_ground: "1F", floor_level: "{n}F", floor_roof: "頂樓",
+      enter_gate: "進入傳送門", gate_sealed: "已滿員",
+      wait_subtitle: "已集結 {n}/{max} 位勇者 — 滿員自動開始。",
+      slot_label: "席次 {n}", empty_slot: "空缺", spirit_tag: " (靈魂)",
+      match_hint: "{room}：開門進入房屋，走室內樓梯前往樓層！",
+      door_walk_hint: "靠近一樓大門即可開關。",
+      door_opened: "大門已開 — 直接走進去！", door_closed: "大門已關。",
+      veil_active: "稜鏡隱匿啟動！", pulse_active: "以太脈衝 — 短暫標記躲藏者！",
+      found_msg: "{name} 被找到了！",
+      win_seeker: "尋找者已抓到所有躲藏者！", win_hider: "{n} 位躲藏者撐到破曉！",
+      victory: "勝利！", match_complete: "對局結束", hunter: "獵手", found: "已尋獲", hidden: "存活",
+      cam_prefix: "鏡頭：", cam_follow: "跟隨", cam_still: "固定",
+      room_1_name: "灰燼莊園", room_1_tag: "詭譎秘境",
+      room_1_desc: "單層與多層莊園翼樓、室內樓梯、流動河川與墓碑。",
+      room_2_name: "夢境堡壘", room_2_tag: "夢幻秘境",
+      room_2_desc: "橫向晶流、1–3 層粉彩莊園、室內樓梯與花海。",
+      room_3_name: "霓虹網格樞紐", room_3_tag: "未來秘境",
+      room_3_desc: "冷卻運河、單多層賽博建築、樓梯與全息尖碑。"
+    },
+    vi: {
+      crest_kicker: "BA CÕI • 3D MỘT TẦNG",
+      game_title: "Màn Sương Aether",
+      hero_label: "Anh hùng",
+      role_auto: "TỰ ĐỘNG", role_hider: "ẨN NÁU", role_seeker: "TÌM KIẾM",
+      realm_sync: "Đồng bộ cõi", fullscreen: "Toàn màn hình", fullscreen_short: "TOÀN MÀN HÌNH",
+      lobby_foot: "Nhà vào được • Cầu thang trong nhà • Sông chảy mượt • Đạo cụ theo chủ đề",
+      lobby_btn: "SẢNH", lobby_btn_cap: "Sảnh",
+      gate_assembly: "TẬP HỢP CỔNG", your_role: "Vai trò:",
+      summon_bots: "Triệu hồi đồng minh", return_lobby: "Về sảnh",
+      chronicle: "BIÊN NIÊN", reenter_gate: "Vào lại cổng",
+      rotate_title: "Xoay ngang màn hình",
+      rotate_desc: "Màn Sương Aether 3D tối ưu cho chế độ ngang toàn màn hình. Chạm để tiếp tục dọc.",
+      continue_anyway: "Vẫn tiếp tục",
+      btn_door: "CỬA", btn_jump: "NHẢY", btn_dash: "LƯỚT",
+      skill_veil: "ẨN", skill_pulse: "XUNG", skill_veil_cap: "MÀN ẨN", skill_pulse_cap: "XUNG AETHER",
+      ready: "Sẵn sàng", near: "Gần", toggle: "Đóng/Mở", roof: "Mái", air: "Bay", tower: "Tháp",
+      hidden_suffix: "Đang ẩn",
+      floor_ground: "T0", floor_level: "T{n}", floor_roof: "Mái",
+      enter_gate: "Vào cổng", gate_sealed: "Đã đầy",
+      wait_subtitle: "Đã tập hợp {n}/{max} anh hùng — Tự bắt đầu khi đủ.",
+      slot_label: "Ô {n}", empty_slot: "Trống", spirit_tag: " (Linh hồn)",
+      match_hint: "{room}: Mở cửa vào nhà; dùng cầu thang trong nhà lên tầng!",
+      door_walk_hint: " lại gần cửa tầng trệt để đóng/mở.",
+      door_opened: "Đã mở cửa — đi thẳng vào!", door_closed: "Đã đóng cửa.",
+      veil_active: "Màn ẩn lăng kính bật!", pulse_active: "Xung Aether — Lộ diện tạm thời!",
+      found_msg: "{name} đã bị phát hiện!",
+      win_seeker: "Người tìm đã bắt hết người ẩn!", win_hider: "{n} người ẩn sống sót tới bình minh!",
+      victory: "Chiến thắng!", match_complete: "Kết thúc trận", hunter: "Thợ săn", found: "Bị bắt", hidden: "An toàn",
+      cam_prefix: "CAM: ", cam_follow: "THEO", cam_still: "TĨNH",
+      room_1_name: "Trang Viên Tro", room_1_tag: "CÕI U ÁM",
+      room_1_desc: "Nhà 1–3 tầng, cầu thang trong nhà, sông chảy mượt và bia mộ.",
+      room_2_name: "Thành Mộng Ảo", room_2_tag: "CÕI MỘNG",
+      room_2_desc: "Suối pha lê ngang, biệt thự pastel, cầu thang trong nhà & hoa.",
+      room_3_name: "Trung Tâm Lưới", room_3_tag: "CÕI TƯƠNG LAI",
+      room_3_desc: "Kênh làm mát, khối cyber nhiều tầng, cầu thang & cột sáng."
+    }
+  };
+  let currentLang = "en";
+  function tStr(key, vars = {}) {
+    const dict = I18N[currentLang] || I18N.en;
+    let s = dict[key] ?? I18N.en[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+    return s;
+  }
+  function applyLanguage() {
+    document.documentElement.lang = currentLang;
+    const lbl = LANG_LABELS[currentLang] || "EN";
+    const lt = document.getElementById("lang-toggle"); if (lt) lt.textContent = lbl;
+    const gl = document.getElementById("btn-game-lang"); if (gl) gl.textContent = lbl;
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      const k = el.getAttribute("data-i18n");
+      if (k) el.textContent = tStr(k);
+    });
+    state.rooms.forEach(r => {
+      r.name = tStr(`room_${r.id}_name`);
+      r.tag = tStr(`room_${r.id}_tag`);
+      r.desc = tStr(`room_${r.id}_desc`);
+    });
+    if (state.screen === "lobby") renderLobby();
+    if (state.currentRoomId) {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (room) {
+        document.getElementById("hud-room-name").textContent = room.name;
+        document.getElementById("wait-room-title").textContent = room.name;
+      }
+      syncWaitingOverlay();
+    }
+    const camBtn = document.getElementById("btn-cam-mode");
+    if (camBtn) camBtn.textContent = tStr("cam_prefix") + tStr(state.cameraMode === "follow" ? "cam_follow" : "cam_still");
+    const me = getMe();
+    if (me) {
+      document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role);
+      document.getElementById("skill-title").textContent = me.role === "seeker" ? tStr("skill_pulse_cap") : tStr("skill_veil_cap");
+    }
+  }
+  function cycleLanguage() {
+    const idx = LANGS.indexOf(currentLang);
+    currentLang = LANGS[(idx + 1) % LANGS.length];
+    applyLanguage();
+    playSfx("click");
+  }
+
+  const state = {
+    screen: "lobby", cameraMode: "follow", playerName: "Aegis", preferredRole: "auto",
+    bgmOn: true, sfxOn: true, soundOn: true, currentRoomId: null,
+    rooms: [1, 2, 3].map(id => ({ ...THEMES[id], players: [], status: "waiting", maxPlayers: 4, hostId: null, seekerTakenBy: null })),
+    match: null, keys: new Set(), joy: { active: false, dx: 0, dy: 0, pointerId: null }, time: 0
+  };
+
+  let audioCtx = null;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let bgmMaster = null;
+
+  function stopBgm() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  function startBgm(themeId = 1) {
+    stopBgm();
+    if (!state.bgmOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      if (!bgmMaster) {
+        bgmMaster = audioCtx.createGain();
+        bgmMaster.gain.value = 0.055;
+        bgmMaster.connect(audioCtx.destination);
+      }
+      const scales = {
+        1: [146.83, 174.61, 220.00, 261.63, 293.66, 220.00, 196.00, 174.61], // Ashen Manor (D minor)
+        2: [261.63, 329.63, 392.00, 493.88, 523.25, 493.88, 392.00, 329.63], // Dreamland (C maj7)
+        3: [196.00, 233.08, 293.66, 349.23, 392.00, 349.23, 293.66, 233.08]  // Neon Grid (G minor7)
+      };
+      const notes = scales[themeId] || scales[1];
+      bgmStep = 0;
+      bgmTimer = setInterval(() => {
+        if (!state.bgmOn || state.screen !== "game" || !state.match || state.match.ended) return;
+        if (!audioCtx || audioCtx.state === "suspended") return;
+        const now = audioCtx.currentTime;
+        const freq = notes[bgmStep % notes.length];
+        bgmStep += 1;
+
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        osc.type = themeId === 3 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq, now);
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(0.45, now + 0.08);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+        osc.connect(env);
+        env.connect(bgmMaster);
+        osc.start(now);
+        osc.stop(now + 0.7);
+      }, 480);
+    } catch (_) {}
+  }
+
+  function playSfx(kind) {
+    if (!state.sfxOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      if (kind === "door_open") { osc.type = "triangle"; osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(620, now + 0.16); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18); osc.start(now); osc.stop(now + 0.19); }
+      else if (kind === "door_close") { osc.type = "triangle"; osc.frequency.setValueAtTime(520, now); osc.frequency.exponentialRampToValueAtTime(210, now + 0.15); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16); osc.start(now); osc.stop(now + 0.17); }
+      else if (kind === "jump") { osc.type = "sine"; osc.frequency.setValueAtTime(240, now); osc.frequency.exponentialRampToValueAtTime(640, now + 0.14); gain.gain.setValueAtTime(0.07, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15); osc.start(now); osc.stop(now + 0.16); }
+      else if (kind === "dash") { osc.type = "sawtooth"; osc.frequency.setValueAtTime(760, now); osc.frequency.exponentialRampToValueAtTime(260, now + 0.12); gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13); osc.start(now); osc.stop(now + 0.14); }
+      else if (kind === "skill") { osc.type = "sine"; osc.frequency.setValueAtTime(480, now); osc.frequency.exponentialRampToValueAtTime(920, now + 0.24); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25); osc.start(now); osc.stop(now + 0.26); }
+      else if (kind === "caught") { osc.type = "sawtooth"; osc.frequency.setValueAtTime(340, now); osc.frequency.exponentialRampToValueAtTime(110, now + 0.32); gain.gain.setValueAtTime(0.09, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34); osc.start(now); osc.stop(now + 0.35); }
+      else { osc.type = "sine"; osc.frequency.setValueAtTime(620, now); gain.gain.setValueAtTime(0.05, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09); osc.start(now); osc.stop(now + 0.1); }
+    } catch (_) {}
+  }
+
+  const lobbyCanvas = document.getElementById("lobby-canvas"), lctx = lobbyCanvas.getContext("2d");
+  function drawLobbyValley() {
+    const w = lobbyCanvas.clientWidth || window.innerWidth, h = lobbyCanvas.clientHeight || window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (lobbyCanvas.width !== Math.floor(w * dpr) || lobbyCanvas.height !== Math.floor(h * dpr)) { lobbyCanvas.width = Math.floor(w * dpr); lobbyCanvas.height = Math.floor(h * dpr); }
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sky = lctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#2d4c6e"); sky.addColorStop(0.55, "#6998a8"); sky.addColorStop(1, "#335458");
+    lctx.fillStyle = sky; lctx.fillRect(0, 0, w, h);
+  }
+
+  function makeFloorTexture(hex, style) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d"); g.fillStyle = hex; g.fillRect(0, 0, 256, 256);
+    if (style === "dream") {
+      g.fillStyle = "rgba(255,255,255,0.22)";
+      for (let i = 0; i < 60; i++) g.fillRect((i * 47) % 256, (i * 83) % 256, 6, 4);
+    } else if (style === "neon") {
+      g.strokeStyle = "rgba(56, 189, 248, 0.25)"; g.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+    } else {
+      g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 1.5;
+      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+    }
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 14); return tex;
+  }
+
+  function makeRiverTexture(colorHex) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    const col = new THREE.Color(colorHex);
+    const grad = g.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, "#" + col.clone().multiplyScalar(0.82).getHexString());
+    grad.addColorStop(0.5, "#" + col.clone().lerp(new THREE.Color(0xffffff), 0.22).getHexString());
+    grad.addColorStop(1, "#" + col.clone().multiplyScalar(0.82).getHexString());
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = "rgba(255,255,255,0.22)"; g.lineWidth = 2;
+    for (let y = 0; y < 256; y += 24) {
+      g.beginPath();
+      for (let x = 0; x <= 256; x += 16) {
+        const yy = y + Math.sin((x / 256) * Math.PI * 2 + y * 0.05) * 4;
+        if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 8);
+    return tex;
+  }
+
+  const lobbyScreen = document.getElementById("lobby-screen"), gameScreen = document.getElementById("game-screen");
+  const roomsGrid = document.getElementById("rooms-grid"), nameInput = document.getElementById("player-name");
+  const soundToggle = document.getElementById("sound-toggle"), waitingOverlay = document.getElementById("waiting-overlay");
+  const resultOverlay = document.getElementById("result-overlay"), statusBanner = document.getElementById("status-banner");
+  const rotateHint = document.getElementById("rotate-hint");
+
+  const mount = document.getElementById("three-mount");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.24;
+  mount.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 420);
+  camera.position.set(0, 56, 46);
+
+  const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
+  sun.position.set(44, 42, 28); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+  const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+  sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
+
+  const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  scene.add(sunOrb);
+
+  let mapGroup = new THREE.Group(); scene.add(mapGroup);
+  let wallColliders = [];
+  let occluders = [];
+  let stairRamps = [];
+  let roofPlatforms = [];
+  let houseZones = [];
+  let doors = [];
+  let riverZone = { axis: "z", pos: 0, halfW: 3.1 };
+  let riverTex = null;
+  let riverMesh = null;
+  let riverFlowBands = [];
+  let stairOccludeMats = [];
+  let windTrees = [];
+  let grassTufts = [];
+  let windMotes = null;
+  let sunShafts = [];
+
+  function addTree(x, z, leafColor, scale = 1, collide = true) {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, transparent: true, opacity: 1 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.72, transparent: true, opacity: 1 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * scale, 0.52 * scale, 2.6 * scale, 7), trunkMat);
+    trunk.position.set(x, 1.3 * scale, z); trunk.castShadow = true; trunk.receiveShadow = true;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(2.1 * scale, 4.6 * scale, 7), leafMat);
+    crown.position.set(x, 4.2 * scale, z); crown.castShadow = true; crown.receiveShadow = true;
+    mapGroup.add(trunk, crown);
+    windTrees.push({ crown, phase: (x * 0.37 + z * 0.29) });
+    occluders.push({ cx: x, cz: z, mats: [trunkMat, leafMat], topY: 6.0 * scale, radius: 5.5 });
+    if (collide) wallColliders.push({ minX: x - 0.65 * scale, maxX: x + 0.65 * scale, minZ: z - 0.65 * scale, maxZ: z + 0.65 * scale, minY: 0, topY: 2.2 * scale, blocksLOS: false });
+  }
+
+  function addMountain(x, z, r, h, color) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
+    m.position.set(x, h * 0.5 - 0.5, z); m.receiveShadow = true; mapGroup.add(m);
+  }
+
+  function addGroundProps(style, river) {
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: style === "dream" ? 0x6ee7b7 : (style === "neon" ? 0x14b8a6 : 0x4d6b53),
+      roughness: 0.8
+    });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x646c78, roughness: 0.9 });
+    const crystalMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.2, roughness: 0.25 });
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0xec4899, emissiveIntensity: 0.35 });
+
+    for (let i = 0; i < 64; i++) {
+      const gx = ((i * 37) % (WORLD.halfW * 2 - 6)) - (WORLD.halfW - 3);
+      const gz = ((i * 53) % (WORLD.halfD * 2 - 6)) - (WORLD.halfD - 3);
+      const nearRiver = river.axis === "z" ? Math.abs(gx - river.pos) < river.width * 0.65 : Math.abs(gz - river.pos) < river.width * 0.65;
+      const onHouse = houseZones.some(h => gx >= h.minX - 1.5 && gx <= h.maxX + 1.5 && gz >= h.minZ - 1.5 && gz <= h.maxZ + 1.5);
+      if (nearRiver || onHouse) continue;
+
+      if (style === "neon" && i % 4 === 0) {
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.45), crystalMat);
+        pylon.position.set(gx, 0.9, gz); pylon.castShadow = true; mapGroup.add(pylon);
+      } else if (style === "manor" && i % 5 === 0) {
+        const tomb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.35), stoneMat);
+        tomb.position.set(gx, 0.65, gz); tomb.castShadow = true; mapGroup.add(tomb);
+      } else {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 5), i % 3 === 0 && style === "dream" ? flowerMat : grassMat);
+        blade.position.set(gx, 0.5, gz); blade.castShadow = true; mapGroup.add(blade);
+        grassTufts.push({ mesh: blade, phase: i * 0.65 });
+      }
+    }
+  }
+
+  function addStaircase(x, z, w, yBottom, yTop, dir, mat) {
+    // dir: "south" (+z), "north" (-z), "east" (+x), "west" (-x)
+    const steps = 8, rise = (yTop - yBottom) / steps;
+    const len = 4.6, stepDepth = len / steps;
+    const stepMats = [];
+    for (let s = 0; s < steps; s++) {
+      const h = rise * (s + 1);
+      const offset = (s + 0.5) * stepDepth - len * 0.5;
+      const isX = dir === "east" || dir === "west";
+      const sign = (dir === "south" || dir === "east") ? 1 : -1;
+      const sx = isX ? x + offset * sign : x;
+      const sz = !isX ? z + offset * sign : z;
+      const stepMat = mat.clone();
+      stepMat.transparent = true;
+      stepMat.opacity = 1;
+      stepMats.push(stepMat);
+      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(isX ? stepDepth : w, h, !isX ? stepDepth : w), stepMat);
+      stepMesh.position.set(sx, yBottom + h * 0.5, sz); stepMesh.castShadow = true; stepMesh.receiveShadow = true;
+      mapGroup.add(stepMesh);
+    }
+    const isX = dir === "east" || dir === "west";
+    const sign = (dir === "south" || dir === "east") ? 1 : -1;
+    stairRamps.push({
+      minX: isX ? Math.min(x, x + sign * len) - 0.6 : x - w * 0.5,
+      maxX: isX ? Math.max(x, x + sign * len) + 0.6 : x + w * 0.5,
+      minZ: !isX ? Math.min(z, z + sign * len) - 0.6 : z - w * 0.5,
+      maxZ: !isX ? Math.max(z, z + sign * len) + 0.6 : z + w * 0.5,
+      yBottom, yTop, dir, len, mats: stepMats
+    });
+    stairOccludeMats.push({ cx: x, cz: z, yBottom, yTop, mats: stepMats });
+  }
+
+  function buildThemeMap(themeId) {
+    const t = THEMES[themeId] || THEMES[1];
+    scene.remove(mapGroup); mapGroup = new THREE.Group(); scene.add(mapGroup);
+    wallColliders = []; occluders = []; stairRamps = []; roofPlatforms = []; houseZones = []; doors = [];
+    windTrees = []; grassTufts = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = [];
+    riverZone = { axis: t.river.axis, pos: t.river.pos, halfW: t.river.width * 0.5 };
+
+    scene.background = new THREE.Color(t.sky);
+    scene.fog = new THREE.FogExp2(t.fog, 0.0028);
+    sun.color.setHex(t.sunColor); sun.intensity = t.sunIntensity;
+    sunOrb.material.color.setHex(t.sunColor);
+    hemiLight.color.setHex(t.hemiSky); hemiLight.groundColor.setHex(t.hemiGround);
+
+    const floorMat = new THREE.MeshStandardMaterial({ map: makeFloorTexture(t.groundHex, t.propStyle), roughness: 0.78 });
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
+    ground.position.set(0, -0.75, 0); ground.receiveShadow = true; mapGroup.add(ground);
+
+    // Smooth flowing river (no distracting rectangular wave boxes)
+    riverTex = makeRiverTexture(t.waterColor);
+    const waterMat = new THREE.MeshStandardMaterial({ map: riverTex, color: t.waterColor, roughness: 0.16, metalness: 0.45, transparent: true, opacity: 0.92 });
+    const wGeo = t.river.axis === "z" ? new THREE.BoxGeometry(t.river.width, 0.3, WORLD.halfD * 2 + 12) : new THREE.BoxGeometry(WORLD.halfW * 2 + 12, 0.3, t.river.width);
+    riverMesh = new THREE.Mesh(wGeo, waterMat);
+    riverMesh.position.set(t.river.axis === "z" ? t.river.pos : 0, 0.02, t.river.axis === "x" ? t.river.pos : 0);
+    riverMesh.receiveShadow = true; mapGroup.add(riverMesh);
+    const bandMat = new THREE.MeshBasicMaterial({ color: 0xe0f7ff, transparent: true, opacity: 0.16, depthWrite: false });
+    const isVertRiver = t.river.axis === "z";
+    for (let i = 0; i < 10; i++) {
+      const bandGeo = isVertRiver
+        ? new THREE.PlaneGeometry(t.river.width * (0.35 + (i % 3) * 0.14), 4.6)
+        : new THREE.PlaneGeometry(4.6, t.river.width * (0.35 + (i % 3) * 0.14));
+      const band = new THREE.Mesh(bandGeo, bandMat);
+      band.rotation.x = -Math.PI / 2;
+      const offset = ((i / 10) - 0.5) * (isVertRiver ? WORLD.halfD * 2 : WORLD.halfW * 2);
+      const lane = (((i * 7) % 5) - 2) * (t.river.width * 0.13);
+      band.position.set(isVertRiver ? t.river.pos + lane : offset, 0.19, isVertRiver ? offset : t.river.pos + lane);
+      mapGroup.add(band);
+      riverFlowBands.push({ mesh: band, lane, phase: i * 0.85, isVert: isVertRiver });
+    }
+
+    // Wind motes
+    const moteCount = 110;
+    const motePos = new Float32Array(moteCount * 3);
+    for (let i = 0; i < moteCount; i++) {
+      motePos[i * 3] = (Math.random() - 0.5) * WORLD.halfW * 2.2;
+      motePos[i * 3 + 1] = 1.5 + Math.random() * 14;
+      motePos[i * 3 + 2] = (Math.random() - 0.5) * WORLD.halfD * 2.2;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    windMotes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xfff8dc, size: 0.5, transparent: true, opacity: 0.6 }));
+    mapGroup.add(windMotes);
+
+    // Sunlight shafts
+    const shaftMat = new THREE.MeshBasicMaterial({ color: t.sunColor, transparent: true, opacity: 0.075, depthWrite: false, side: THREE.DoubleSide });
+    for (let i = 0; i < 4; i++) {
+      const shaft = new THREE.Mesh(new THREE.PlaneGeometry(11, 44), shaftMat);
+      shaft.position.set(-22 + i * 16, 16, -6 + (i % 2) * 12);
+      shaft.rotation.set(0.28, 0.18, -0.58);
+      mapGroup.add(shaft);
+      sunShafts.push({ mesh: shaft, baseX: shaft.position.x, phase: i * 1.3 });
+    }
+
+    // Border mountains & trees
+    for (let x = -46; x <= 46; x += 10) {
+      addMountain(x, -WORLD.halfD - 11, 7.5 + (Math.abs(x) % 5), 14 + (Math.abs(x) % 9), t.mtnColor);
+      addMountain(x, WORLD.halfD + 11, 7.5 + (Math.abs(x) % 4), 13 + (Math.abs(x) % 8), t.mtnColor);
+      addTree(x + 3, -WORLD.halfD - 3.2, t.treeLeaf, 1.15, false);
+      addTree(x - 3, WORLD.halfD + 3.2, t.treeLeaf, 1.15, false);
+    }
+    for (let z = -30; z <= 30; z += 9) {
+      addMountain(-WORLD.halfW - 11, z, 7.5 + (Math.abs(z) % 4), 15 + (Math.abs(z) % 8), t.mtnColor);
+      addMountain(WORLD.halfW + 11, z, 7.5 + (Math.abs(z) % 5), 14 + (Math.abs(z) % 9), t.mtnColor);
+      addTree(-WORLD.halfW - 3.2, z + 2, t.treeLeaf, 1.15, false);
+      addTree(WORLD.halfW + 3.2, z - 2, t.treeLeaf, 1.15, false);
+    }
+
+    const houseMat = new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: t.roofHex, roughness: 0.65, transparent: true, opacity: 1 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: t.doorHex, roughness: 0.65 });
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: t.bridgeColor, roughness: 0.7 });
+    const lampMat = new THREE.MeshStandardMaterial({ color: t.lampColor, emissive: t.lampColor, emissiveIntensity: 2.0 });
+
+    function addWall(x, z, w, d, yBase, h, mat, blocksLOS = true) {
+      const mMat = mat.clone();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mMat);
+      m.position.set(x, yBase + h * 0.5, z); m.castShadow = true; m.receiveShadow = true; mapGroup.add(m);
+      wallColliders.push({ minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, minY: yBase, topY: yBase + h, blocksLOS });
+      occluders.push({ cx: x, cz: z, mats: [mMat], topY: yBase + h, radius: Math.max(w, d) * 0.65 + 4 });
+    }
+
+    t.bridges.forEach(b => {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(b.w, 0.45, b.d), bridgeMat);
+      deck.position.set(b.x, b.h * 0.5, b.z); deck.castShadow = true; deck.receiveShadow = true; mapGroup.add(deck);
+      roofPlatforms.push({ minX: b.x - b.w * 0.5, maxX: b.x + b.w * 0.5, minZ: b.z - b.d * 0.5, maxZ: b.z + b.d * 0.5, topY: b.h * 0.5 + 0.22, isBridge: true });
+    });
+
+    const doorGap = 5.2, wallThick = 0.85, storeyH = 3.2;
+    t.houses.forEach((hDef, idx) => {
+      const { x, z, w, d, storeys = 1, doors: doorSides } = hDef;
+      const hw = w * 0.5, hd = d * 0.5;
+      const sideLenX = (w - doorGap) * 0.5, sideLenZ = (d - doorGap) * 0.5;
+      houseZones.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd });
+
+      const has = s => doorSides.includes(s);
+      for (let sIdx = 0; sIdx < storeys; sIdx++) {
+        const yBase = sIdx * storeyH;
+        const isGround = sIdx === 0;
+        if (isGround && has("north")) { addWall(x - doorGap * 0.5 - sideLenX * 0.5, z - hd, sideLenX, wallThick, yBase, storeyH, houseMat, true); addWall(x + doorGap * 0.5 + sideLenX * 0.5, z - hd, sideLenX, wallThick, yBase, storeyH, houseMat, true); }
+        else addWall(x, z - hd, w, wallThick, yBase, storeyH, houseMat, true);
+        if (isGround && has("south")) { addWall(x - doorGap * 0.5 - sideLenX * 0.5, z + hd, sideLenX, wallThick, yBase, storeyH, houseMat, true); addWall(x + doorGap * 0.5 + sideLenX * 0.5, z + hd, sideLenX, wallThick, yBase, storeyH, houseMat, true); }
+        else addWall(x, z + hd, w, wallThick, yBase, storeyH, houseMat, true);
+        if (isGround && has("west")) { addWall(x - hw, z - doorGap * 0.5 - sideLenZ * 0.5, wallThick, sideLenZ, yBase, storeyH, houseMat, true); addWall(x - hw, z + doorGap * 0.5 + sideLenZ * 0.5, wallThick, sideLenZ, yBase, storeyH, houseMat, true); }
+        else addWall(x - hw, z, wallThick, d, yBase, storeyH, houseMat, true);
+        if (isGround && has("east")) { addWall(x + hw, z - doorGap * 0.5 - sideLenZ * 0.5, wallThick, sideLenZ, yBase, storeyH, houseMat, true); addWall(x + hw, z + doorGap * 0.5 + sideLenZ * 0.5, wallThick, sideLenZ, yBase, storeyH, houseMat, true); }
+        else addWall(x + hw, z, wallThick, d, yBase, storeyH, houseMat, true);
+
+        if (sIdx > 0) {
+          const deckMat = roofMat.clone();
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.35, d - 0.3), deckMat);
+          deck.position.set(x, yBase, z); deck.receiveShadow = true; mapGroup.add(deck);
+          roofPlatforms.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, topY: yBase + 0.18, isBridge: false });
+          occluders.push({ cx: x, cz: z, mats: [deckMat], topY: yBase + 0.18, radius: Math.max(w, d) * 0.72 });
+        }
+      }
+
+      const topH = storeys * storeyH;
+      const rMat = roofMat.clone();
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
+      roof.position.set(x, topH + 0.25, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
+      occluders.push({ cx: x, cz: z, mats: [rMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.72 });
+
+      // Outdoor & multi-storey staircases to reach upper decks and rooftops cleanly
+      if (storeys >= 1) addStaircase(x, z + hd * 0.45, 2.8, 0, storeyH, "north", bridgeMat);
+      if (storeys >= 2) addStaircase(x - hw * 0.45, z, 2.8, storeyH, storeyH * 2, "north", bridgeMat);
+      if (storeys >= 3) addStaircase(x + hw * 0.45, z, 2.8, storeyH * 2, storeyH * 3, "south", bridgeMat);
+
+      doorSides.forEach((side, dIdx) => {
+        const isHoriz = side === "north" || side === "south";
+        const dx = side === "west" ? x - hw : (side === "east" ? x + hw : x);
+        const dz = side === "north" ? z - hd : (side === "south" ? z + hd : z);
+        const pivot = new THREE.Group(); pivot.position.set(dx, 0, dz); pivot.rotation.y = isHoriz ? 0 : Math.PI / 2;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
+        leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
+        pivot.add(leaf); mapGroup.add(pivot);
+        doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
+      });
+
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), lampMat); bulb.position.set(x, topH - 0.5, z);
+      const pt = new THREE.PointLight(t.lampColor, 2.4, 16, 1.5); pt.position.set(x, topH - 0.7, z);
+      mapGroup.add(bulb, pt);
+    });
+
+    t.towers.forEach(tw => {
+      const tMat = new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(tw.w, tw.h, tw.d), tMat);
+      body.position.set(tw.x, tw.h * 0.5, tw.z); body.castShadow = true; body.receiveShadow = true; mapGroup.add(body);
+      roofPlatforms.push({ minX: tw.x - tw.w * 0.55, maxX: tw.x + tw.w * 0.55, minZ: tw.z - tw.d * 0.55, maxZ: tw.z + tw.d * 0.55, topY: tw.h, isBridge: false });
+      wallColliders.push({ minX: tw.x - tw.w * 0.5, maxX: tw.x + tw.w * 0.5, minZ: tw.z - tw.d * 0.5, maxZ: tw.z + tw.d * 0.5, minY: 0, topY: tw.h, blocksLOS: true });
+      occluders.push({ cx: tw.x, cz: tw.z, mats: [tMat], topY: tw.h, radius: Math.max(tw.w, tw.d) * 0.8 + 3 });
+
+      // Towers use jump/dash access; no detached exterior staircase
+    });
+
+    t.trees.forEach(([tx, tz], i) => addTree(tx, tz, t.treeLeaf, 0.9 + (i % 3) * 0.15, true));
+    addGroundProps(t.propStyle, t.river);
+  }
+
+  function pointInRect(x, z, r) { return x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ; }
+  function getHouseIndex(x, z) { return houseZones.findIndex(h => pointInRect(x, z, h)); }
+
+  function segmentIntersectsRect(x1, z1, x2, z2, r) {
+    const steps = 10;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x1 + (x2 - x1) * t, sz = z1 + (z2 - z1) * t;
+      if (sx >= r.minX && sx <= r.maxX && sz >= r.minZ && sz <= r.maxZ) return true;
+    }
+    return false;
+  }
+  function hasLineOfSight(seeker, target) {
+    if (!seeker || !target) return true;
+    const sHouse = getHouseIndex(seeker.x, seeker.z);
+    const tHouse = getHouseIndex(target.x, target.z);
+    if (tHouse !== -1 && tHouse !== sHouse) return false;
+    for (const c of wallColliders) {
+      if (!c.blocksLOS) continue;
+      if (target.y >= c.topY - 0.25 && seeker.y >= c.topY - 0.25) continue;
+      if (segmentIntersectsRect(seeker.x, seeker.z, target.x, target.z, c)) return false;
+    }
+    return true;
+  }
+
+  const viewRangeRing = new THREE.Mesh(new THREE.RingGeometry(SEEKER_VIEW_RANGE - 0.22, SEEKER_VIEW_RANGE + 0.22, 72), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.62 }));
+  viewRangeRing.rotation.x = -Math.PI / 2; viewRangeRing.visible = false; scene.add(viewRangeRing);
+  const viewRangeFill = new THREE.Mesh(new THREE.CircleGeometry(SEEKER_VIEW_RANGE, 72), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.11 }));
+  viewRangeFill.rotation.x = -Math.PI / 2; viewRangeFill.visible = false; scene.add(viewRangeFill);
+  const pulseWaveRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.45, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
+  pulseWaveRing.rotation.x = -Math.PI / 2; pulseWaveRing.visible = false; scene.add(pulseWaveRing);
+  let pulseWaveTimer = 0;
+  const revealMarkers = new Map();
+  function setRevealMarker(playerId, pos, active) {
+    let m = revealMarkers.get(playerId);
+    if (!m) {
+      m = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      scene.add(m);
+      revealMarkers.set(playerId, m);
+    }
+    m.visible = !!active;
+    if (active && pos) {
+      m.position.set(pos.x, pos.y + 3.9, pos.z);
+      m.rotation.y += 0.12;
+    }
+  }
+
+  function createHeroMesh(preset, isSeeker) {
+    const g = new THREE.Group();
+    const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
+    const baseEmissiveIntensity = 0.35;
+    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.36, metalness: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.72 });
+    const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.68, side: THREE.DoubleSide });
+    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.55 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.3, 10), armorMat); torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
+    if (isSeeker) {
+      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 6), trimMat); hL.position.set(-0.35, 2.9, 0); hL.rotation.z = 0.25;
+      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 6), trimMat); hR.position.set(0.35, 2.9, 0); hR.rotation.z = -0.25;
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xff4d6d })); beacon.position.set(0, 3.6, 0);
+      g.add(hL, hR, beacon);
+    } else {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 8, 24), trimMat); halo.position.set(0, 2.88, -0.08); g.add(halo);
+    }
+    [armorMat, trimMat, capeMat, hairMat].forEach(m => {
+      m.userData = { baseEmissive: m.emissive ? m.emissive.getHex() : 0x000000, baseEmissiveIntensity: m.emissiveIntensity ?? 0 };
+    });
+    g.userData.materials = [armorMat, trimMat, capeMat, hairMat];
+    return g;
+  }
+
+  const playerMeshes = new Map();
+  function rebuildPlayerMeshes() {
+    playerMeshes.forEach(m => scene.remove(m)); playerMeshes.clear();
+    if (!state.match) return;
+    state.match.players.forEach((p, idx) => { const mesh = createHeroMesh(HERO_PRESETS[idx % HERO_PRESETS.length], p.role === "seeker"); scene.add(mesh); playerMeshes.set(p.id, mesh); });
+  }
+
+  function getClaimedSeekerId() {
+    if (state.currentRoomId) {
+      const r = state.rooms.find(x => x.id === state.currentRoomId);
+      if (r) {
+        const p = r.players.find(pl => !pl.isBot && pl.preferredRole === "seeker" && pl.id !== clientId);
+        if (p) return p.id;
+        if (r.seekerTakenBy && r.seekerTakenBy !== clientId) return r.seekerTakenBy;
+      }
+    }
+    for (const r of state.rooms) {
+      const p = r.players.find(pl => !pl.isBot && pl.preferredRole === "seeker" && pl.id !== clientId);
+      if (p) return p.id;
+    }
+    return null;
+  }
+  function syncRoleButtons() {
+    const claimedByOther = getClaimedSeekerId();
+    if (claimedByOther && state.preferredRole === "seeker") {
+      state.preferredRole = "auto";
+    }
+    document.querySelectorAll(".role-pill").forEach(btn => {
+      const isSeekerBtn = btn.dataset.role === "seeker";
+      const locked = isSeekerBtn && Boolean(claimedByOther);
+      btn.disabled = locked;
+      btn.style.opacity = locked ? "0.42" : "";
+      btn.style.pointerEvents = locked ? "none" : "";
+      btn.classList.toggle("active", btn.dataset.role === state.preferredRole);
+    });
+  }
+  document.querySelectorAll(".role-pill").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.disabled) return;
+    state.preferredRole = btn.dataset.role;
+    syncRoleButtons();
+    trackPresenceState();
+    broadcastRooms();
+    playSfx("click");
+  }));
+  async function lockLandscape() {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock("landscape").catch(() => {});
+      }
+    } catch (_) {}
+  }
+  function checkOrientation() {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    rotateHint.classList.toggle("hidden", !isPortrait);
+    if (isPortrait) lockLandscape();
+  }
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+  }
+
+  function renderLobby() {
+    roomsGrid.innerHTML = "";
+    state.rooms.forEach(room => {
+      const card = document.createElement("article"); card.className = "gate-card";
+      const count = room.players.length;
+      const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+      const canSetCap = count === 0 || room.hostId === clientId;
+      const bars = Array.from({ length: cap }, (_, i) => `<div class="slot-bar ${i < count ? "filled" : ""}"></div>`).join("");
+      const realmIcon = room.id === 1 ? "🕯️" : (room.id === 2 ? "🌸" : "⚡");
+      const capSelect = `<select class="gate-cap-select" aria-label="Max players" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:6px;">` +
+        [2, 3, 4].map(n => `<option value="${n}" ${n === cap ? "selected" : ""}>${n}P</option>`).join("") +
+        `</select>`;
+      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}><span>${realmIcon}</span> ${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
+      const sel = card.querySelector(".gate-cap-select");
+      if (sel) {
+        sel.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          const chosen = Math.max(2, Math.min(MAX_PLAYERS, parseInt(sel.value, 10) || 4));
+          room.maxPlayers = chosen;
+          if (!room.hostId) room.hostId = clientId;
+          broadcastRooms();
+          renderLobby();
+        });
+      }
+      card.querySelector(".enter-btn").addEventListener("click", () => joinRoom(room.id));
+      roomsGrid.appendChild(card);
+    });
+  }
+
+  function serializeRooms() {
+    return state.rooms.map(r => ({
+      id: r.id,
+      status: r.status,
+      maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)),
+      hostId: r.hostId || null,
+      seekerTakenBy: r.seekerTakenBy || null,
+      players: r.players.map(p => ({
+        id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: p.ts || Date.now()
+      }))
+    }));
+  }
+  function applyRemoteRooms(remoteRooms) {
+    if (!Array.isArray(remoteRooms)) return;
+    const now = Date.now();
+    remoteRooms.forEach(rr => {
+      const local = state.rooms.find(r => r.id === rr.id);
+      if (!local) return;
+      const merged = new Map();
+      local.players.forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
+      (rr.players || []).forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
+      if (typeof rr.maxPlayers === "number") local.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, rr.maxPlayers));
+      if (rr.hostId) local.hostId = rr.hostId;
+      if (rr.seekerTakenBy) local.seekerTakenBy = rr.seekerTakenBy;
+      const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(local.maxPlayers) || MAX_PLAYERS));
+      const allMerged = Array.from(merged.values()).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      local.players = allMerged.slice(0, cap);
+      if (rr.status === "playing" && local.players.length >= cap) local.status = "playing";
+      else if (rr.status === "waiting" || local.players.length < cap) local.status = "waiting";
+    });
+    if (state.screen === "lobby") renderLobby();
+    if (state.currentRoomId) {
+      syncWaitingOverlay();
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (room) {
+        const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+        if (room.players.length >= cap && (!state.match || state.match.ended)) {
+          scheduleMatchStart(room);
+        }
+      }
+    }
+  }
+  function broadcastRooms() {
+    const payload = { type: "rooms_sync", party: partyCode, sender: clientId, ts: Date.now(), rooms: serializeRooms() };
+    if (channel) channel.postMessage(payload);
+    try { localStorage.setItem(SYNC_STORAGE_KEY + "_" + partyCode, JSON.stringify(payload)); } catch (_) {}
+    sendNetPacket("rooms_sync", { rooms: payload.rooms });
+  }
+  if (channel) channel.onmessage = ev => {
+    if (ev.data && ev.data.type === "net_pkt") handleNetPacket(ev.data.raw);
+    if (ev.data && ev.data.type === "rooms_sync" && ev.data.party === partyCode && ev.data.sender !== clientId) {
+      applyRemoteRooms(ev.data.rooms);
+    }
+  };
+  window.addEventListener("storage", ev => {
+    if (ev.key === SYNC_STORAGE_KEY + "_" + partyCode && ev.newValue) {
+      try { const data = JSON.parse(ev.newValue); if (data.sender !== clientId) applyRemoteRooms(data.rooms); } catch (_) {}
+    }
+    if (ev.key === SYNC_STORAGE_KEY + "_pkt_" + partyCode && ev.newValue) handleNetPacket(ev.newValue);
+  });
+  function refreshLobbyNow(showFeedback = false) {
+    if (roomChannel && supaOnline) {
+      try { syncLobbyFromPresence(roomChannel.presenceState()); } catch (_) {}
+      if (showFeedback) trackPresenceState();
+    }
+    try {
+      const raw = localStorage.getItem(SYNC_STORAGE_KEY + "_" + partyCode);
+      if (raw) { const data = JSON.parse(raw); if (data.sender !== clientId) applyRemoteRooms(data.rooms); }
+    } catch (_) {}
+    if (state.currentRoomId && showFeedback) {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      const me = room && room.players.find(p => p.id === clientId);
+      if (me) me.ts = Date.now();
+      broadcastRooms();
+    }
+    if (state.screen === "lobby") renderLobby();
+    if (showFeedback) {
+      showBanner("Gate status refreshed", 1200);
+      playSfx("click");
+    }
+  }
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    if (state.screen !== "lobby") return;
+    if (roomChannel && supaOnline) {
+      try { syncLobbyFromPresence(roomChannel.presenceState()); } catch (_) {}
+    }
+    try {
+      const raw = localStorage.getItem(SYNC_STORAGE_KEY + "_" + partyCode);
+      if (raw) { const data = JSON.parse(raw); if (data.sender !== clientId) applyRemoteRooms(data.rooms); }
+    } catch (_) {}
+  }, 5000);
+
+  function joinRoom(roomId) {
+    state.playerName = (nameInput.value || "Aegis").trim() || "Aegis";
+    state.currentRoomId = roomId;
+    state.rooms.forEach(r => { r.players = r.players.filter(p => p.id !== clientId); });
+    const room = state.rooms.find(r => r.id === roomId); if (!room) return;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    if (room.players.length === 0 || !room.hostId) room.hostId = clientId;
+    if (state.preferredRole === "seeker" && (!room.seekerTakenBy || room.seekerTakenBy === clientId)) room.seekerTakenBy = clientId;
+    if (room.players.length < cap) room.players.push({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
+    document.getElementById("hud-room-name").textContent = room.name;
+    buildThemeMap(room.id);
+    trackPresenceState(); broadcastRooms(); switchScreen("game"); playSfx("click");
+    if (room.players.length >= cap) scheduleMatchStart(room); else showWaiting(room);
+  }
+
+  function fillRoomWithBots() {
+    const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
+    const meEntry = room.players.find(p => p.id === clientId); if (meEntry) meEntry.preferredRole = state.preferredRole;
+    const names = ["Seraphina", "Valerius", "Lumina", "Noctis"]; let i = 0;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); while (room.players.length < cap) room.players.push({ id: "bot_" + Math.random().toString(36).slice(2, 7), name: names[i++ % names.length] + "✦", isBot: true, preferredRole: "auto" });
+    broadcastRooms(); scheduleMatchStart(room);
+  }
+
+  function showWaiting(room) { waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
+  function syncWaitingOverlay() {
+    const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap });
+    document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
+      const p = room.players[i]; const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
+      return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
+    }).join("");
+  }
+
+  function resolveRoles(players, forcedSeekerId = null) {
+    if (!players.length) return [];
+    let seekerIdx = -1;
+    if (forcedSeekerId) {
+      seekerIdx = players.findIndex(p => p.id === forcedSeekerId);
+    }
+    if (seekerIdx === -1) {
+      // Deterministic host election: lexicographically smallest client/player ID elects or acts as authority
+      const sortedIds = players.map(p => p.id).sort();
+      const prefSeeker = players.find(p => !p.isBot && p.preferredRole === "seeker");
+      if (prefSeeker) {
+        seekerIdx = players.findIndex(p => p.id === prefSeeker.id);
+      } else {
+        const humanWantsHider = players.find(p => !p.isBot && p.preferredRole === "hider");
+        if (humanWantsHider) {
+          const botCandidates = players.map((p, i) => ({ p, i })).filter(x => x.p.isBot);
+          seekerIdx = botCandidates.length ? botCandidates[0].i : 0;
+        } else {
+          // Pick deterministic index based on sorted roster so all clients agree
+          const hostId = sortedIds[0];
+          const hostIdx = players.findIndex(p => p.id === hostId);
+          seekerIdx = hostIdx >= 0 ? hostIdx : 0;
+        }
+      }
+    }
+    return players.map((p, idx) => ({ ...p, role: idx === seekerIdx ? "seeker" : "hider" }));
+  }
+
+  let startCountdownTimer = null;
+  let startCountdownRoomId = null;
+  function clearStartCountdown() {
+    if (startCountdownTimer) {
+      clearInterval(startCountdownTimer);
+      startCountdownTimer = null;
+    }
+    startCountdownRoomId = null;
+  }
+  function scheduleMatchStart(room, syncMeta = null) {
+    if (!room || (state.match && !state.match.ended)) return;
+    if (syncMeta && syncMeta.players) {
+      clearStartCountdown();
+      startMatch(room, syncMeta);
+      return;
+    }
+    if (startCountdownRoomId === room.id && startCountdownTimer) return;
+    clearStartCountdown();
+    startCountdownRoomId = room.id;
+    let rem = 3;
+    waitingOverlay.classList.remove("hidden");
+    document.getElementById("wait-room-title").textContent = room.name;
+    const subEl = document.getElementById("wait-subtitle");
+    const tick = () => {
+      const r = state.rooms.find(x => x.id === room.id);
+      const cap = r ? Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)) : MAX_PLAYERS;
+      if (!r || r.players.length < cap || state.currentRoomId !== room.id) {
+        clearStartCountdown();
+        syncWaitingOverlay();
+        return;
+      }
+      if (subEl) subEl.textContent = `Gate full (${r.players.length}/${cap}) — Starting in ${rem}...`;
+      if (rem <= 0) {
+        clearStartCountdown();
+        startMatch(r);
+        return;
+      }
+      rem -= 1;
+    };
+    tick();
+    startCountdownTimer = setInterval(tick, 1000);
+  }
+
+  function startMatch(room, syncMeta = null) {
+    waitingOverlay.classList.add("hidden"); resultOverlay.classList.add("hidden"); room.status = "playing";
+    const roster = (syncMeta && Array.isArray(syncMeta.players) && syncMeta.players.length)
+      ? syncMeta.players
+      : [...room.players].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    room.players = roster.slice(0, matchCap);
+    const forcedSeekerId = syncMeta && syncMeta.seekerId ? syncMeta.seekerId : null;
+    const roled = resolveRoles(room.players, forcedSeekerId);
+    const seekerObj = roled.find(p => p.role === "seeker");
+    const spawns = [[-31, -23], [31, -23], [-31, 23], [31, 23]];
+    const players = roled.map((p, idx) => ({
+      id: p.id, name: p.name, isBot: !!p.isBot, role: p.role,
+      x: spawns[idx % spawns.length][0], z: spawns[idx % spawns.length][1],
+      tx: spawns[idx % spawns.length][0], ty: 0, tz: spawns[idx % spawns.length][1], tyaw: 0,
+      y: 0, vy: 0, grounded: true, yaw: 0, caught: false,
+      dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: 0, scanTimer: 0, botTimer: 0, botAngle: Math.random() * Math.PI * 2
+    }));
+    state.match = { room, timeLeft: MATCH_DURATION, players, ended: false, seekerId: seekerObj ? seekerObj.id : null };
+    startBgm(room.id);
+    trackPresenceState();
+    const sortedIds = room.players.map(p => p.id).sort();
+    const isAuthority = !syncMeta && sortedIds[0] === clientId;
+    if (isAuthority) {
+      sendNetPacket("match_start", {
+        roomId: room.id,
+        players: room.players,
+        seekerId: state.match.seekerId
+      });
+    }
+    rebuildPlayerMeshes();
+    const me = getMe();
+    document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role); document.getElementById("hud-role-badge").className = "badge " + me.role;
+    document.getElementById("skill-title").textContent = me.role === "seeker" ? tStr("skill_pulse_cap") : tStr("skill_veil_cap");
+    showBanner(tStr("match_hint", { room: room.name }), 3400);
+  }
+
+  function getMe() { return state.match ? (state.match.players.find(p => p.id === clientId) || state.match.players[0]) : null; }
+  function showBanner(text, ms = 2400) { statusBanner.textContent = text; statusBanner.classList.remove("hidden"); clearTimeout(showBanner._t); showBanner._t = setTimeout(() => statusBanner.classList.add("hidden"), ms); }
+  function switchScreen(name) { state.screen = name; lobbyScreen.classList.toggle("active", name === "lobby"); gameScreen.classList.toggle("active", name === "game"); if (name === "lobby") renderLobby(); checkOrientation(); }
+  function leaveRoom() {
+    clearStartCountdown();
+    const prevRoomId = state.currentRoomId;
+    state.currentRoomId = null;
+    stopBgm();
+    state.match = null;
+    playerMeshes.forEach(m => scene.remove(m));
+    playerMeshes.clear();
+    revealMarkers.forEach(m => scene.remove(m));
+    revealMarkers.clear();
+    pulseWaveRing.visible = false;
+    viewRangeRing.visible = false;
+    viewRangeFill.visible = false;
+    if (prevRoomId) {
+      const room = state.rooms.find(r => r.id === prevRoomId);
+      if (room) {
+        room.players = room.players.filter(p => p.id !== clientId && !p.isBot);
+        if (room.seekerTakenBy === clientId) room.seekerTakenBy = null;
+        if (room.hostId === clientId) room.hostId = room.players.length ? room.players[0].id : null;
+        room.status = "waiting";
+      }
+      if (roomChannel && supaOnline) {
+        trackPresenceState();
+      }
+      broadcastRooms();
+    }
+    switchScreen("lobby");
+    renderLobby();
+  }
+
+  function toggleCameraMode() { state.cameraMode = state.cameraMode === "follow" ? "still" : "follow"; document.getElementById("btn-cam-mode").textContent = tStr("cam_prefix") + tStr(state.cameraMode === "follow" ? "cam_follow" : "cam_still"); playSfx("click"); }
+  function triggerJump() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || !me.grounded) return; me.vy = 21.5; me.grounded = false; playSfx("jump"); }
+  function triggerDoor() {
+    const me = getMe(); if (!me || !state.match || state.match.ended || me.caught) return;
+    if (me.y >= 2.8) return;
+    const near = doors.filter(d => Math.hypot(d.x - me.x, d.z - me.z) < 7.5 && me.y < d.height);
+    if (!near.length) { showBanner(tStr("door_walk_hint"), 1200); return; }
+    near.forEach(d => { d.open = !d.open; sendNetPacket("door_toggle", { id: d.id, open: d.open }); });
+    playSfx(near[0].open ? "door_open" : "door_close");
+    showBanner(tStr(near[0].open ? "door_opened" : "door_closed"), 1200);
+  }
+  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; playSfx("dash"); }
+  function triggerSkill() {
+    const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.skillCd > 0) return;
+    if (me.role === "hider") { me.veilTimer = 5.0; me.skillCd = 9.0; showBanner(tStr("veil_active"), 1800); }
+    else { me.scanTimer = 4.5; me.skillCd = 10.0; pulseWaveTimer = 1.35; showBanner(tStr("pulse_active"), 1800); }
+    me._lastNet = 0;
+    sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+    playSfx("skill");
+  }
+
+  function bindActionButton(id, fn) {
+    const btn = document.getElementById(id);
+    btn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); btn.classList.add("pressed"); fn(); });
+    const release = () => btn.classList.remove("pressed");
+    btn.addEventListener("pointerup", release); btn.addEventListener("pointercancel", release); btn.addEventListener("pointerleave", release);
+  }
+  bindActionButton("btn-door", triggerDoor); bindActionButton("btn-jump", triggerJump); bindActionButton("btn-dash", triggerDash); bindActionButton("btn-skill", triggerSkill);
+
+  window.addEventListener("resize", () => { const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); checkOrientation(); drawLobbyValley(); });
+  window.addEventListener("keydown", e => { const k = e.key.toLowerCase(); state.keys.add(k); if (k === " ") triggerJump(); if (k === "e" || k === "f") triggerDoor(); });
+  window.addEventListener("keyup", e => state.keys.delete(e.key.toLowerCase()));
+
+  document.getElementById("btn-dismiss-rotate").addEventListener("click", () => { lockLandscape(); checkOrientation(); });
+  function bindHudTap(el, handler) {
+    if (!el) return;
+    let lastFire = 0;
+    const run = (e) => {
+      const now = Date.now();
+      if (now - lastFire < 260) return;
+      lastFire = now;
+      if (e) { e.stopPropagation(); }
+      handler(e);
+    };
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      run(e);
+    }, { passive: false });
+    el.addEventListener("click", run);
+  }
+  const leaveConfirmOverlay = document.getElementById("leave-confirm-overlay");
+  const openLeaveConfirm = () => {
+    if (state.match && !state.match.ended && leaveConfirmOverlay) {
+      leaveConfirmOverlay.classList.remove("hidden");
+    } else {
+      leaveRoom();
+    }
+  };
+  bindHudTap(document.getElementById("btn-lobby-fs"), toggleFullscreen);
+  bindHudTap(document.getElementById("btn-fullscreen"), toggleFullscreen);
+  bindHudTap(document.getElementById("btn-cam-mode"), toggleCameraMode);
+  bindHudTap(document.getElementById("btn-leave-room"), openLeaveConfirm);
+  bindHudTap(document.getElementById("lang-toggle"), cycleLanguage);
+  bindHudTap(document.getElementById("btn-game-lang"), cycleLanguage);
+  const confirmLeaveBtn = document.getElementById("btn-confirm-leave");
+  if (confirmLeaveBtn) confirmLeaveBtn.addEventListener("click", () => {
+    if (leaveConfirmOverlay) leaveConfirmOverlay.classList.add("hidden");
+    leaveRoom();
+  });
+  const cancelLeaveBtn = document.getElementById("btn-cancel-leave");
+  if (cancelLeaveBtn) cancelLeaveBtn.addEventListener("click", () => {
+    if (leaveConfirmOverlay) leaveConfirmOverlay.classList.add("hidden");
+  });
+  document.getElementById("btn-cancel-wait").addEventListener("click", leaveRoom); document.getElementById("btn-result-lobby").addEventListener("click", leaveRoom);
+  document.getElementById("btn-fill-bots").addEventListener("click", fillRoomWithBots); document.getElementById("btn-play-again").addEventListener("click", () => { const rid = state.currentRoomId || 1; leaveRoom(); joinRoom(rid); });
+  function syncAudioButtons() {
+    state.soundOn = state.bgmOn || state.sfxOn;
+    const b1 = document.getElementById("bgm-toggle");
+    const b2 = document.getElementById("btn-hud-bgm");
+    const s1 = document.getElementById("sfx-toggle");
+    const s2 = document.getElementById("btn-hud-sfx");
+    if (b1) b1.textContent = state.bgmOn ? "♪ BGM ON" : "♪ BGM OFF";
+    if (b2) b2.textContent = state.bgmOn ? "BGM ON" : "BGM OFF";
+    if (s1) s1.textContent = state.sfxOn ? "🔊 SFX ON" : "🔊 SFX OFF";
+    if (s2) s2.textContent = state.sfxOn ? "SFX ON" : "SFX OFF";
+  }
+  function toggleBgm() {
+    state.bgmOn = !state.bgmOn;
+    syncAudioButtons();
+    if (!state.bgmOn) stopBgm();
+    else if (state.screen === "game" && state.match && !state.match.ended) startBgm(state.match.room.id);
+    playSfx("click");
+  }
+  function toggleSfx() {
+    state.sfxOn = !state.sfxOn;
+    syncAudioButtons();
+    if (state.sfxOn) playSfx("click");
+  }
+  bindHudTap(document.getElementById("bgm-toggle"), toggleBgm);
+  bindHudTap(document.getElementById("btn-hud-bgm"), toggleBgm);
+  bindHudTap(document.getElementById("sfx-toggle"), toggleSfx);
+  bindHudTap(document.getElementById("btn-hud-sfx"), toggleSfx);
+  syncAudioButtons();
+
+  const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 54;
+  joyZone.addEventListener("pointerdown", e => { if (e.target.closest(".hud-top, .hud-btn, button")) return; e.preventDefault(); try { joyZone.setPointerCapture(e.pointerId); } catch (_) {} state.joy.active = true; state.joy.pointerId = e.pointerId; updateJoy(e); });
+  joyZone.addEventListener("pointermove", e => { if (state.joy.active && e.pointerId === state.joy.pointerId) updateJoy(e); });
+  const endJoy = e => { if (e.pointerId === state.joy.pointerId) { state.joy.active = false; state.joy.dx = 0; state.joy.dy = 0; joyKnob.style.transform = "translate(0px,0px)"; } };
+  joyZone.addEventListener("pointerup", endJoy); joyZone.addEventListener("pointercancel", endJoy);
+  function updateJoy(e) { const r = joyZone.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const dist = Math.hypot(dx, dy); if (dist > JOY_MAX) { dx = (dx / dist) * JOY_MAX; dy = (dy / dist) * JOY_MAX; } joyKnob.style.transform = `translate(${dx}px,${dy}px)`; state.joy.dx = dx / JOY_MAX; state.joy.dy = dy / JOY_MAX; }
+
+  function updateDoors(dt) { doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52); d.leaf.position.x = d.openAnim * (d.width * 0.45); }); }
+
+  function updateEnvironmentAnimations(dt) {
+    const t = state.time;
+    if (riverTex) { riverTex.offset.y -= dt * 0.35; riverTex.offset.x = Math.sin(t * 0.45) * 0.04; }
+    if (riverMesh) riverMesh.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
+    for (const b of riverFlowBands) {
+      const span = (b.isVert ? WORLD.halfD : WORLD.halfW) * 2 + 10;
+      const speed = 4.2;
+      if (b.isVert) {
+        b.mesh.position.z += dt * speed;
+        if (b.mesh.position.z > span * 0.5) b.mesh.position.z -= span;
+        b.mesh.position.x = riverZone.pos + b.lane + Math.sin(t * 1.2 + b.phase) * 0.22;
+      } else {
+        b.mesh.position.x += dt * speed;
+        if (b.mesh.position.x > span * 0.5) b.mesh.position.x -= span;
+        b.mesh.position.z = riverZone.pos + b.lane + Math.cos(t * 1.2 + b.phase) * 0.22;
+      }
+      b.mesh.material.opacity = 0.1 + 0.07 * (0.5 + 0.5 * Math.sin(t * 1.9 + b.phase));
+    }
+    for (const tr of windTrees) {
+      tr.crown.rotation.z = Math.sin(t * 1.8 + tr.phase) * 0.08;
+      tr.crown.rotation.x = Math.cos(t * 1.3 + tr.phase * 0.7) * 0.05;
+    }
+    for (const g of grassTufts) {
+      g.mesh.rotation.z = Math.sin(t * 2.6 + g.phase) * 0.14;
+    }
+    if (windMotes) {
+      const arr = windMotes.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i] += dt * 4.5;
+        arr[i + 1] += Math.sin(t * 2.2 + i) * dt * 0.9;
+        arr[i + 2] += Math.cos(t * 1.5 + i) * dt * 1.2;
+        if (arr[i] > WORLD.halfW + 6) arr[i] = -WORLD.halfW - 6;
+      }
+      windMotes.geometry.attributes.position.needsUpdate = true;
+    }
+    const sunAngle = t * 0.1;
+    const sx = Math.cos(sunAngle) * 52;
+    const sy = 36 + Math.sin(sunAngle) * 10;
+    const sz = 24 + Math.sin(sunAngle * 0.7) * 14;
+    sun.position.set(sx, sy, sz);
+    sunOrb.position.set(sx * 1.45, sy * 1.45, sz * 1.45);
+    sun.intensity = 2.55 + Math.sin(t * 0.8) * 0.28;
+    for (const s of sunShafts) {
+      s.mesh.position.x = s.baseX + Math.sin(t * 0.5 + s.phase) * 3.8;
+      s.mesh.material.opacity = 0.065 + 0.045 * Math.sin(t * 1.2 + s.phase);
+    }
+  }
+
+  function updateOccluders(me, dt) {
+    if (!me) return;
+    for (const o of occluders) {
+      let target = 1;
+      const dist = Math.hypot(me.x - o.cx, me.z - o.cz);
+      const betweenCam = (me.z < o.cz + 1.5 && camera.position.z > o.cz - 1.5) || (me.y < o.topY - 0.5 && dist < o.radius * 0.85);
+      if (dist < o.radius && betweenCam) target = 0.22;
+      for (const m of o.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 10); }
+    }
+    for (const st of stairOccludeMats) {
+      const dist = Math.hypot(me.x - st.cx, me.z - st.cz);
+      const blocking = dist < 5.6 && ((me.z < st.cz + 2.4 && camera.position.z > st.cz - 2.4) || (me.y < st.yTop - 0.4 && me.y >= st.yBottom - 0.8));
+      const target = blocking ? 0.24 : 1.0;
+      for (const m of st.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 11); }
+    }
+  }
+
+  function resolveCollisions(p, prevX, prevZ) {
+    for (const c of wallColliders) {
+      if (p.y >= c.topY - 0.35 || p.y + 1.4 <= c.minY) continue;
+      const minX = c.minX - PLAYER_RADIUS, maxX = c.maxX + PLAYER_RADIUS, minZ = c.minZ - PLAYER_RADIUS, maxZ = c.maxZ + PLAYER_RADIUS;
+      if (p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ) {
+        const m = Math.min(Math.abs(p.x - minX), Math.abs(maxX - p.x), Math.abs(p.z - minZ), Math.abs(maxZ - p.z));
+        if (m === Math.abs(p.x - minX)) p.x = minX; else if (m === Math.abs(maxX - p.x)) p.x = maxX; else if (m === Math.abs(p.z - minZ)) p.z = minZ; else p.z = maxZ;
+      }
+    }
+    // Only block when door is closed AND character is on the ground floor; once opened, characters walk straight through!
+    for (const d of doors) {
+      if (d.open || d.openAnim > 0.35 || p.y >= d.height - 0.2) continue;
+      const hw = d.isHoriz ? d.width * 0.45 : 0.65, hd = d.isHoriz ? 0.65 : d.width * 0.45;
+      if (p.x > d.x - hw - PLAYER_RADIUS * 0.65 && p.x < d.x + hw + PLAYER_RADIUS * 0.65 && p.z > d.z - hd - PLAYER_RADIUS * 0.65 && p.z < d.z + hd + PLAYER_RADIUS * 0.65) {
+        p.x = prevX; p.z = prevZ;
+      }
+    }
+  }
+
+  function getFloorInfo(p) {
+    let floorY = 0, onBridge = false;
+    let onRamp = false, rampY = 0;
+    for (const r of roofPlatforms) {
+      if (p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ) {
+        // Only consider decks/roofs the player is actually on or jumping up onto (within 1.35 units below)
+        if (p.y >= r.topY - 1.35 && r.topY > floorY) {
+          floorY = r.topY;
+          onBridge = !!r.isBridge;
+        }
+      }
+    }
+    for (const st of stairRamps) {
+      if (p.x >= st.minX && p.x <= st.maxX && p.z >= st.minZ && p.z <= st.maxZ) {
+        let frac = 0;
+        if (st.dir === "south") frac = (p.z - st.minZ) / Math.max(0.1, st.maxZ - st.minZ);
+        else if (st.dir === "north") frac = (st.maxZ - p.z) / Math.max(0.1, st.maxZ - st.minZ);
+        else if (st.dir === "east") frac = (p.x - st.minX) / Math.max(0.1, st.maxX - st.minX);
+        else frac = (st.maxX - p.x) / Math.max(0.1, st.maxX - st.minX);
+        frac = Math.max(0, Math.min(1, frac));
+        const candidateY = st.yBottom + frac * (st.yTop - st.yBottom);
+        // Must enter the staircase near its bottom/top storey elevation so you move floor-by-floor
+        const nearBottom = Math.abs(p.y - st.yBottom) <= 1.25;
+        const nearTop = Math.abs(p.y - st.yTop) <= 1.25;
+        const withinSpan = p.y >= st.yBottom - 0.85 && p.y <= st.yTop + 0.85 && Math.abs(p.y - candidateY) <= 1.45;
+        if ((nearBottom || nearTop || withinSpan) && (!onRamp || Math.abs(candidateY - p.y) < Math.abs(rampY - p.y))) {
+          onRamp = true;
+          rampY = candidateY;
+        }
+      }
+    }
+    if (onRamp) {
+      // Clamp rampY to at most one storey above current floorY to prevent skipping floors
+      const maxStepY = floorY + 3.4;
+      floorY = Math.min(rampY, Math.max(floorY, maxStepY));
+    }
+    return { floorY, onBridge, onRamp };
+  }
+
+  function updateMatch(dt) {
+    const m = state.match; if (!m || m.ended) return;
+    updateDoors(dt);
+    updateEnvironmentAnimations(dt);
+    m.timeLeft = Math.max(0, m.timeLeft - dt);
+    document.getElementById("hud-timer").textContent = `${String(Math.floor(m.timeLeft / 60)).padStart(2, "0")}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}`;
+    const me = getMe(), seeker = m.players.find(p => p.role === "seeker");
+
+    if (seeker && !seeker.caught) { viewRangeRing.visible = true; viewRangeFill.visible = true; viewRangeRing.position.set(seeker.x, seeker.y + 0.08, seeker.z); viewRangeFill.position.set(seeker.x, seeker.y + 0.05, seeker.z); }
+    else { viewRangeRing.visible = false; viewRangeFill.visible = false; }
+
+    for (const p of m.players) {
+      p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
+      const isRemoteHuman = !p.isBot && p.id !== clientId;
+      if (isRemoteHuman) {
+        const vx = p.vx || 0, vz = p.vz || 0;
+        const predX = (p.tx ?? p.x) + vx * Math.min(dt, 0.08);
+        const predZ = (p.tz ?? p.z) + vz * Math.min(dt, 0.08);
+        const lerpRate = Math.min(1, dt * 22);
+        const distJump = Math.hypot((p.tx ?? p.x) - p.x, (p.tz ?? p.z) - p.z);
+        if (distJump > 12) {
+          p.x = p.tx; p.y = p.ty ?? p.y; p.z = p.tz; p.yaw = p.tyaw ?? p.yaw;
+        } else {
+          p.x += (predX - p.x) * lerpRate;
+          p.y += ((p.ty ?? p.y) - p.y) * Math.min(1, dt * 18);
+          p.z += (predZ - p.z) * lerpRate;
+          let dyaw = (p.tyaw ?? p.yaw) - p.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          p.yaw += dyaw * Math.min(1, dt * 18);
+        }
+      } else {
+        let ix = 0, iz = 0;
+        if (p.id === clientId && !p.isBot) {
+          if (state.keys.has("w") || state.keys.has("arrowup")) iz -= 1; if (state.keys.has("s") || state.keys.has("arrowdown")) iz += 1;
+          if (state.keys.has("a") || state.keys.has("arrowleft")) ix -= 1; if (state.keys.has("d") || state.keys.has("arrowright")) ix += 1;
+          if (Math.hypot(state.joy.dx, state.joy.dy) > 0.08) { ix = state.joy.dx; iz = state.joy.dy; }
+        } else if (p.isBot && !p.caught) {
+          p.botTimer -= dt;
+          if (p.botTimer <= 0) { p.botTimer = 0.9 + Math.random() * 1.3; if (p.role === "seeker") { const t = m.players.find(h => h.role === "hider" && !h.caught); if (t) p.botAngle = Math.atan2(t.z - p.z, t.x - p.x); } else { p.botAngle += (Math.random() - 0.5) * 2.4; if (p.grounded && Math.random() < 0.25) { p.vy = 21.5; p.grounded = false; } } }
+          ix = Math.cos(p.botAngle) * 0.72; iz = Math.sin(p.botAngle) * 0.72;
+        }
+        const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.05) p.yaw = Math.atan2(ix, iz);
+
+        const prevFloor = getFloorInfo(p);
+        const inRiver = (riverZone.axis === "z" ? Math.abs(p.x - riverZone.pos) < riverZone.halfW : Math.abs(p.z - riverZone.pos) < riverZone.halfW) && p.y < 0.35 && !prevFloor.onBridge;
+        const speedMult = (p.dashTimer > 0 ? 2.1 : 1) * (inRiver ? 0.45 : 1);
+        const speed = (p.role === "seeker" ? 7.6 : 7.1) * speedMult;
+
+        const prevX = p.x, prevZ = p.z;
+        p.x = Math.max(-WORLD.halfW + 1.2, Math.min(WORLD.halfW - 1.2, p.x + ix * speed * dt));
+        p.z = Math.max(-WORLD.halfD + 1.2, Math.min(WORLD.halfD - 1.2, p.z + iz * speed * dt));
+        resolveCollisions(p, prevX, prevZ);
+
+        const { floorY, onRamp } = getFloorInfo(p);
+        if (onRamp && p.grounded && p.vy <= 0 && Math.abs(p.y - prevFloor.floorY) < 0.45) {
+          p.y = floorY;
+          p.vy = 0;
+          p.grounded = true;
+        } else {
+          p.vy -= 28 * dt; p.y += p.vy * dt;
+          if (p.y <= floorY) { p.y = floorY; p.vy = 0; p.grounded = true; }
+        }
+      }
+
+      if (p.role === "hider" && !p.caught && seeker && Math.hypot(p.x - seeker.x, p.z - seeker.z) < 1.45 && Math.abs(p.y - seeker.y) < 2.2) { p.caught = true; playSfx("caught"); showBanner(tStr("found_msg", { name: p.name }), 1800); }
+
+      const mesh = playerMeshes.get(p.id);
+      if (mesh) {
+        mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = p.yaw;
+        const inSeekerRange = !seeker || Math.hypot(p.x - seeker.x, p.z - seeker.z) <= SEEKER_VIEW_RANGE;
+        const canSee = hasLineOfSight(seeker, p);
+        const pulsing = Boolean(seeker && seeker.scanTimer > 0);
+        let visible = true, opacity = 1;
+        if (me && me.role === "seeker" && p.role === "hider" && !p.caught) {
+          if ((!inSeekerRange || !canSee) && !pulsing) visible = false;
+          else if (p.veilTimer > 0 && !pulsing) opacity = 0.18;
+        }
+        if (p.id === clientId && p.role === "hider" && p.veilTimer > 0) opacity = 0.42;
+        if (p.caught) opacity = 0.35;
+        mesh.visible = visible;
+        mesh.userData.materials.forEach(mat => {
+          mat.transparent = opacity < 0.99;
+          mat.opacity = opacity;
+          if (mat.emissive) {
+            const baseHex = (mat.userData && mat.userData.baseEmissive !== undefined) ? mat.userData.baseEmissive : 0x000000;
+            const baseInt = (mat.userData && mat.userData.baseEmissiveIntensity !== undefined) ? mat.userData.baseEmissiveIntensity : 0;
+            if (p.role === "hider" && p.veilTimer > 0) { mat.emissive.setHex(0x38bdf8); mat.emissiveIntensity = 0.75; }
+            else if (pulsing && p.role === "hider" && !p.caught) { mat.emissive.setHex(0xfbbf24); mat.emissiveIntensity = 1.1; }
+            else { mat.emissive.setHex(baseHex); mat.emissiveIntensity = baseInt; }
+          }
+        });
+        const showMarker = Boolean(pulsing && p.role === "hider" && !p.caught && me && me.role === "seeker");
+        setRevealMarker(p.id, p, showMarker);
+      }
+    }
+
+    updateOccluders(me, dt);
+
+    const hiders = m.players.filter(p => p.role === "hider"), uncaught = hiders.filter(p => !p.caught);
+    const meFloor = me ? getFloorInfo(me).floorY : 0;
+    const storey = meFloor < 0.6 ? 0 : Math.round(meFloor / 3.2);
+    const floorLbl = storey <= 0 ? tStr("floor_ground") : (storey >= 3 ? tStr("floor_roof") : tStr("floor_level", { n: storey }));
+    document.getElementById("hud-alive").textContent = `${floorLbl} • ${uncaught.length}/${hiders.length} ${tStr("hidden_suffix")}`;
+    if (me) {
+      document.getElementById("dash-cd").textContent = me.dashCd > 0 ? me.dashCd.toFixed(1) + "s" : tStr("ready");
+      document.getElementById("skill-cd").textContent = me.skillCd > 0 ? me.skillCd.toFixed(1) + "s" : tStr("ready");
+      const skillActive = (me.role === "hider" && me.veilTimer > 0) || (me.role === "seeker" && me.scanTimer > 0);
+      document.getElementById("btn-skill").classList.toggle("skill-active", skillActive);
+      if (pulseWaveTimer > 0 && seeker) {
+        pulseWaveTimer = Math.max(0, pulseWaveTimer - dt);
+        const prog = 1 - (pulseWaveTimer / 1.35);
+        const radius = 1.5 + prog * 34;
+        pulseWaveRing.visible = true;
+        pulseWaveRing.position.set(seeker.x, seeker.y + 0.25, seeker.z);
+        pulseWaveRing.scale.set(radius, radius, 1);
+        pulseWaveRing.material.opacity = (1 - prog) * 0.85;
+      } else {
+        pulseWaveRing.visible = false;
+      }
+      const nearDoor = me.y < 2.8 && doors.some(d => Math.hypot(d.x - me.x, d.z - me.z) < 7.5 && me.y < d.height);
+      document.getElementById("btn-door").classList.toggle("ready", nearDoor);
+      document.getElementById("door-sub").textContent = nearDoor ? tStr("toggle") : (me.y >= 2.8 ? tStr("roof") : tStr("near"));
+      document.getElementById("jump-sub").textContent = me.y > 6 ? tStr("tower") : (me.grounded ? tStr("roof") : tStr("air"));
+    }
+
+    if (state.cameraMode === "follow" && me) {
+      camera.position.lerp(new THREE.Vector3(me.x * 0.72, me.y + 19, me.z * 0.72 + 23), Math.min(1, dt * 6));
+      camera.lookAt(me.x * 0.55, me.y + 1.5, me.z * 0.55);
+    } else {
+      camera.position.lerp(new THREE.Vector3(0, 56, 46), Math.min(1, dt * 5));
+      camera.lookAt(0, 0, 0);
+    }
+    if (me && !me.isBot && (!me._lastNet || state.time - me._lastNet > 0.04)) {
+      me._lastNet = state.time;
+      sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+    }
+    if (uncaught.length === 0) finishMatch("seeker", tStr("win_seeker"));
+    else if (m.timeLeft <= 0) finishMatch("hider", tStr("win_hider", { n: uncaught.length }));
+  }
+
+  function finishMatch(winner, summary) {
+    const m = state.match; if (!m || m.ended) return; m.ended = true; stopBgm(); const me = getMe();
+    document.getElementById("result-title").textContent = me && me.role === winner ? tStr("victory") : tStr("match_complete");
+    document.getElementById("result-summary").textContent = summary;
+    document.getElementById("result-board").innerHTML = m.players.map(p => `<div class="slot-row"><span>${p.name} (${tStr("role_" + p.role)})</span><span>${p.role === "seeker" ? tStr("hunter") : (p.caught ? tStr("found") : tStr("hidden"))}</span></div>`).join("");
+    resultOverlay.classList.remove("hidden");
+  }
+
+  let lastTs = performance.now();
+  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
+
+  applyLanguage(); syncRoleButtons(); renderLobby(); checkOrientation(); initOnlineRelays(); window.dispatchEvent(new Event("resize")); requestAnimationFrame(loop);
+})();
