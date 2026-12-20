@@ -245,6 +245,12 @@
         r.status = "playing";
       }
     });
+    if (state.match && state.currentRoomId) {
+      const presentIds = new Set(entries.map(e => e.id));
+      presentIds.add(clientId);
+      const departed = state.match.players.filter(p => !p.isBot && !presentIds.has(p.id)).map(p => p.id);
+      departed.forEach(pid => removePlayerFromMatch(pid, "presence_sync"));
+    }
     syncRoleButtons();
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
@@ -316,6 +322,9 @@
       } else if (pkt.kind === "post_game_choice" && pkt.payload) {
         const { playerId, choice } = pkt.payload;
         if (playerId && choice) applyPostGameChoice(playerId, choice);
+      } else if (pkt.kind === "player_leave" && pkt.payload) {
+        const pid = pkt.payload.playerId || pkt.sender;
+        if (pid && pid !== clientId) removePlayerFromMatch(pid, "broadcast_leave");
       }
     } catch (_) {}
   }
@@ -345,6 +354,16 @@
       ch
         .on("presence", { event: "sync" }, () => {
           if (seq !== connectSeq) return;
+          syncLobbyFromPresence(ch.presenceState());
+        })
+        .on("presence", { event: "leave" }, ({ leftPresences }) => {
+          if (seq !== connectSeq) return;
+          const leftIds = Array.isArray(leftPresences)
+            ? leftPresences.map(p => p && p.id).filter(Boolean)
+            : Object.values(leftPresences || {}).flat().map(p => p && p.id).filter(Boolean);
+          leftIds.forEach(pid => {
+            if (pid !== clientId) removePlayerFromMatch(pid, "presence_leave");
+          });
           syncLobbyFromPresence(ch.presenceState());
         })
         .on("broadcast", { event: "game" }, ({ payload }) => {
@@ -1591,8 +1610,17 @@
     const meEntry = room.players.find(p => p.id === clientId);
     if (meEntry) meEntry.preferredRole = state.preferredRole;
     else room.players.unshift({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
-    const names = ["Player 2", "Player 3", "Player 4", "Player 1"]; let i = 0;
-    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); while (room.players.length < cap) room.players.push({ id: "bot_" + Math.random().toString(36).slice(2, 7), name: names[i++ % names.length], isBot: true, preferredRole: "auto" });
+    const names = ["Spirit 1", "Spirit 2", "Spirit 3", "Spirit 4"];
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    let bIdx = 1;
+    while (room.players.length < cap) {
+      const botId = `bot_r${room.id}_${bIdx}`;
+      if (!room.players.some(p => p.id === botId)) {
+        room.players.push({ id: botId, name: names[(bIdx - 1) % names.length], isBot: true, preferredRole: "auto", ts: Date.now() });
+      }
+      bIdx++;
+    }
+    room.players.sort((a, b) => String(a.id).localeCompare(String(b.id)));
     broadcastRooms(); scheduleMatchStart(room);
   }
 
@@ -1798,6 +1826,7 @@
         if (room.hostId === clientId) room.hostId = room.players.length ? room.players[0].id : null;
         room.status = "waiting";
       }
+      sendNetPacket("player_leave", { roomId: prevRoomId, playerId: clientId });
       if (roomChannel && supaOnline) {
         trackPresenceState();
       }
@@ -2742,7 +2771,11 @@
       const sortedHumanIds = humans.map(p => p.id).sort();
       if (sortedHumanIds.length === 1 || sortedHumanIds[0] === clientId) {
         resultOverlay.classList.add("hidden");
-        startMatch(m.room);
+        const syncedRoster = m.players.map(p => ({
+          id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
+        }));
+        m.room.players = syncedRoster;
+        startMatch(m.room, { players: syncedRoster });
       }
     } else if (allGate) {
       resultOverlay.classList.add("hidden");
@@ -2768,6 +2801,55 @@
       note.textContent = choice === "replay" ? tStr("waiting_replay") : tStr("waiting_gate");
     }
     playSfx("click");
+  }
+
+  function removePlayerFromMatch(playerId, reason = "left") {
+    const m = state.match;
+    if (!m || !playerId) return;
+    const idx = m.players.findIndex(p => p.id === playerId);
+    if (idx === -1) return;
+    const removed = m.players[idx];
+    m.players.splice(idx, 1);
+    const mesh = playerMeshes.get(playerId);
+    if (mesh) { scene.remove(mesh); playerMeshes.delete(playerId); }
+    const marker = revealMarkers.get(playerId);
+    if (marker) { scene.remove(marker); revealMarkers.delete(playerId); }
+    if (m.room) {
+      m.room.players = m.room.players.filter(p => p.id !== playerId);
+      if (m.room.hostId === playerId) {
+        const nextHuman = m.room.players.find(p => !p.isBot);
+        m.room.hostId = nextHuman ? nextHuman.id : (m.room.players[0] ? m.room.players[0].id : null);
+      }
+      if (m.room.seekerTakenBy === playerId) m.room.seekerTakenBy = null;
+    }
+    if (!m.ended && removed && !removed.isBot) {
+      showBanner(`${removed.name} left the match`, 2000);
+    }
+    if (m.ended) {
+      renderResultBoard();
+    }
+    const remainingHumans = m.players.filter(p => !p.isBot);
+    if (!m.ended && remainingHumans.length === 0) {
+      m.room && (m.room.status = "waiting");
+      finishMatch("hider", "All players left — match concluded.");
+      return;
+    }
+    if (!m.ended && m.seekerId === playerId) {
+      const nextSeeker = remainingHumans[0] || m.players[0];
+      if (nextSeeker) {
+        nextSeeker.role = "seeker";
+        nextSeeker.caught = false;
+        m.seekerId = nextSeeker.id;
+        rebuildPlayerMeshes();
+        const me = getMe();
+        if (me) {
+          document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role);
+          document.getElementById("hud-role-badge").className = "badge " + me.role;
+          document.getElementById("skill-title").textContent = me.role === "seeker" ? tStr("skill_pulse_cap") : tStr("skill_veil_cap");
+        }
+      }
+    }
+    rebuildPlayerMeshes();
   }
 
   function finishMatch(winner, summary) {
