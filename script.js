@@ -1714,9 +1714,10 @@
     return cleaned || fallback;
   }
 
+  let __lastTrackedName = null;
   function ensureUniquePlayerNames(players) {
-    if (!Array.isArray(players)) return players;
-    const used = new Map(); // lowerCaseKey -> count
+    if (!Array.isArray(players) || !players.length) return players;
+    const used = new Map();
     const sorted = [...players].sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
     const nameById = new Map();
     for (const p of sorted) {
@@ -1724,20 +1725,31 @@
       const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
       const key = base.toLowerCase();
       let candidate = base;
-      let candidateKey = key;
-      if (used.has(candidateKey)) {
-        let n = (used.get(key) || 1) + 1;
-        while (used.has((base + " #" + n).toLowerCase())) n++;
-        candidate = `${base} #${n}`;
-        candidateKey = candidate.toLowerCase();
-        used.set(key, n);
+      if (used.has(key)) {
+        const tag = String(p.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-3).toUpperCase() || "2";
+        let n = 2;
+        candidate = `${base.slice(0, 13)} #${tag}`;
+        while (used.has(candidate.toLowerCase())) {
+          candidate = `${base.slice(0, 12)} #${tag}${n++}`;
+        }
       }
-      used.set(candidateKey, 1);
+      used.set(candidate.toLowerCase(), true);
       nameById.set(p.id, candidate);
     }
     for (const p of players) {
       if (p && nameById.has(p.id)) {
         p.name = nameById.get(p.id);
+      }
+    }
+    const myAssigned = nameById.get(clientId);
+    if (myAssigned && state.playerName !== myAssigned) {
+      state.playerName = myAssigned;
+      if (nameInput && document.activeElement !== nameInput) {
+        nameInput.value = myAssigned;
+      }
+      if (__lastTrackedName !== myAssigned && roomChannel && supaOnline) {
+        __lastTrackedName = myAssigned;
+        try { trackPresenceState(); } catch (_) {}
       }
     }
     return players;
