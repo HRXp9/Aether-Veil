@@ -849,3 +849,17 @@ button, [role="button"], canvas {
   user-select: none;
   -webkit-user-select: none;
 }
+
+
+/* iOS PWA top status bar & safe-area polish (v46-v2) */
+html, body, #app {
+  background-color: #0b0f14;
+}
+@media (display-mode: standalone) {
+  .lobby-top {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  }
+  .hud-top {
+    top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
+  }
+}

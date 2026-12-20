@@ -613,6 +613,31 @@
   };
 
   let audioCtx = null;
+  function ensureAudioCtx() {
+    try {
+      if (window.__aetherAudioCtx && !audioCtx) audioCtx = window.__aetherAudioCtx;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+        window.__aetherAudioCtx = audioCtx;
+      }
+      if (audioCtx.state === "suspended" || audioCtx.state === "interrupted") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+  ["pointerdown", "touchstart", "keydown"].forEach(ev => {
+    document.addEventListener(ev, () => {
+      const ctx = ensureAudioCtx();
+      if (ctx && state.bgmOn && state.screen === "game" && state.match && !state.match.ended && !bgmTimer) {
+        startBgm(state.match.room.id);
+      }
+    }, { passive: true });
+  });
   let bgmTimer = null;
   let bgmStep = 0;
   let bgmMaster = null;
@@ -628,8 +653,8 @@
     stopBgm();
     if (!state.bgmOn) return;
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      audioCtx = ensureAudioCtx();
+      if (!audioCtx) return;
       if (!bgmMaster) {
         bgmMaster = audioCtx.createGain();
         bgmMaster.gain.value = 0.055;
@@ -667,7 +692,7 @@
   function playSfx(kind) {
     if (!state.sfxOn) return;
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx = ensureAudioCtx(); if (!audioCtx) return;
       const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
       osc.connect(gain); gain.connect(audioCtx.destination);
       if (kind === "door_open") { osc.type = "triangle"; osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(620, now + 0.16); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18); osc.start(now); osc.stop(now + 0.19); }
