@@ -252,6 +252,11 @@
       departed.forEach(pid => removePlayerFromMatch(pid, "presence_sync"));
     }
     ensureUniquePlayerNames(entries);
+    state.rooms.forEach(r => {
+      if (r && Array.isArray(r.players) && r.players.length) {
+        ensureUniquePlayerNames(r.players);
+      }
+    });
     syncRoleButtons();
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
@@ -1370,6 +1375,9 @@
     const claimedByOther = getClaimedSeekerId();
     if (claimedByOther && state.preferredRole === "seeker") {
       state.preferredRole = "auto";
+      try { trackPresenceState(); } catch (_) {}
+      try { broadcastRooms(); } catch (_) {}
+      showBanner("Seeker slot already taken — switched to Auto", 1600);
     }
     document.querySelectorAll(".role-pill").forEach(btn => {
       const isSeekerBtn = btn.dataset.role === "seeker";
@@ -1703,6 +1711,9 @@
         ddBtn.style.opacity = wds.disabled ? "0.6" : "1";
       }
     }
+    if (Array.isArray(room.players) && room.players.length) {
+      ensureUniquePlayerNames(room.players);
+    }
     document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
       const p = room.players[i]; const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
       return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
@@ -1848,7 +1859,18 @@
       if (subEl) subEl.textContent = `Gate full (${r.players.length}/${cap}) — Starting in ${rem}...`;
       if (rem <= 0) {
         clearStartCountdown();
-        startMatch(r);
+        const humans = r.players.filter(p => !p.isBot).map(p => p.id).sort();
+        const isHost = !humans.length || humans[0] === clientId;
+        if (isHost) {
+          startMatch(r);
+        } else {
+          if (subEl) subEl.textContent = "Syncing with host...";
+          setTimeout(() => {
+            if (state.currentRoomId === r.id && (!state.match || state.match.ended)) {
+              startMatch(r);
+            }
+          }, 1800);
+        }
         return;
       }
       rem -= 1;
