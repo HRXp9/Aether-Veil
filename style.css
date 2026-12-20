@@ -813,3 +813,39 @@ input, input[type="text"], textarea, select {
   border-color: #38bdf8 !important;
   box-shadow: 0 0 15px rgba(56, 189, 248, 0.72), inset 0 0 8px rgba(56, 189, 248, 0.25) !important;
 }
+
+
+/* === iOS PWA Viewport & Gesture Patch (v46) === */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+}
+
+html, body {
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.scroll-ok {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+button, [role="button"], canvas {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
