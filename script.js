@@ -302,6 +302,9 @@
           rebuildPlayerMeshes();
         }
         if (target && target.id !== clientId) {
+          if (ps.role === "seeker" && state.match.seekerId && state.match.seekerId !== target.id) {
+            ps = { ...ps, role: "hider" };
+          }
           const dtNet = Math.max(0.016, (Date.now() - (target._lastPktTs || Date.now())) / 1000);
           if (target._lastPktTs) {
             target.vx = Math.max(-18, Math.min(18, (ps.x - (target.tx ?? ps.x)) / dtNet));
@@ -325,6 +328,51 @@
       } else if (pkt.kind === "player_leave" && pkt.payload) {
         const pid = pkt.payload.playerId || pkt.sender;
         if (pid && pid !== clientId) removePlayerFromMatch(pid, "broadcast_leave");
+      } else if (pkt.kind === "bot_states" && state.match && pkt.payload && Array.isArray(pkt.payload.bots)) {
+        const m = state.match;
+        const humans = m.players.filter(p => !p.isBot).map(p => p.id).sort();
+        const hostId = humans[0];
+        if (hostId && hostId !== clientId) {
+          let rebuilt = false;
+          for (const bs of pkt.payload.bots) {
+            if (!bs || !bs.id) continue;
+            let bot = m.players.find(p => p.id === bs.id);
+            if (!bot) {
+              bot = {
+                id: bs.id, name: bs.name || "Spirit", isBot: true, role: bs.role || "hider",
+                x: bs.x, y: bs.y, z: bs.z, tx: bs.x, ty: bs.y, tz: bs.z, tyaw: bs.yaw || 0,
+                vy: 0, grounded: true, yaw: bs.yaw || 0, caught: !!bs.caught,
+                dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: bs.veilTimer || 0, scanTimer: bs.scanTimer || 0,
+                botTimer: 0, botAngle: 0, _netInit: true
+              };
+              m.players.push(bot);
+              rebuilt = true;
+            }
+            const dtNet = Math.max(0.016, (Date.now() - (bot._lastPktTs || Date.now())) / 1000);
+            if (bot._lastPktTs) {
+              bot.vx = Math.max(-18, Math.min(18, (bs.x - (bot.tx ?? bs.x)) / dtNet));
+              bot.vz = Math.max(-18, Math.min(18, (bs.z - (bot.tz ?? bs.z)) / dtNet));
+            }
+            bot._lastPktTs = Date.now();
+            bot.tx = bs.x; bot.ty = bs.y; bot.tz = bs.z; bot.tyaw = bs.yaw || 0;
+            if (bot._netInit === undefined) {
+              bot.x = bs.x; bot.y = bs.y; bot.z = bs.z; bot.yaw = bs.yaw || 0;
+              bot._netInit = true;
+            }
+            bot.role = bs.role || bot.role;
+            bot.caught = !!bs.caught;
+            bot.veilTimer = bs.veilTimer || 0;
+            bot.scanTimer = bs.scanTimer || 0;
+          }
+          // Enforce single seeker after bot sync
+          const seekers = m.players.filter(p => p.role === "seeker");
+          if (seekers.length > 1) {
+            const keepId = m.seekerId || seekers[0].id;
+            m.players.forEach(p => { if (p.role === "seeker" && p.id !== keepId) p.role = "hider"; });
+            rebuilt = true;
+          }
+          if (rebuilt) rebuildPlayerMeshes();
+        }
       }
     } catch (_) {}
   }
@@ -1680,7 +1728,16 @@
         }
       }
     }
-    return players.map((p, idx) => ({ ...p, role: idx === seekerIdx ? "seeker" : "hider" }));
+    const roled = players.map((p, idx) => ({ ...p, role: idx === seekerIdx ? "seeker" : "hider" }));
+    // Enforce strictly at most ONE seeker even if stale/conflicting metadata arrives
+    let seenSeeker = false;
+    return roled.map(p => {
+      if (p.role === "seeker") {
+        if (!seenSeeker) { seenSeeker = true; return p; }
+        return { ...p, role: "hider" };
+      }
+      return p;
+    });
   }
 
   let startCountdownTimer = null;
@@ -1734,7 +1791,14 @@
     const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
     room.players = roster.slice(0, matchCap);
     const forcedSeekerId = syncMeta && syncMeta.seekerId ? syncMeta.seekerId : null;
-    const roled = resolveRoles(room.players, forcedSeekerId);
+    const deduped = [];
+    const seenIds = new Set();
+    for (const pl of room.players) {
+      if (!pl || !pl.id || seenIds.has(pl.id)) continue;
+      seenIds.add(pl.id);
+      deduped.push(pl);
+    }
+    const roled = resolveRoles(deduped, forcedSeekerId);
     const seekerObj = roled.find(p => p.role === "seeker");
     const spawnPool = [
       [-31, -23], [31, -23], [-31, 23], [31, 23],
@@ -2435,8 +2499,10 @@
 
     for (const p of m.players) {
       p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
-      const isRemoteHuman = !p.isBot && p.id !== clientId;
-      if (isRemoteHuman) {
+      const activeHumans = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
+      const isBotHost = activeHumans[0] === clientId;
+      const isRemoteSynced = (p.id !== clientId) && (!p.isBot || !isBotHost);
+      if (isRemoteSynced) {
         const vx = p.vx || 0, vz = p.vz || 0;
         const predX = (p.tx ?? p.x) + vx * Math.min(dt, 0.08);
         const predZ = (p.tz ?? p.z) + vz * Math.min(dt, 0.08);
@@ -2741,6 +2807,21 @@
     if (me && !me.isBot && (!me._lastNet || state.time - me._lastNet > 0.04)) {
       me._lastNet = state.time;
       sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+    }
+    const humansForHost = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
+    if (humansForHost[0] === clientId && (!m._lastBotNet || state.time - m._lastBotNet > 0.06)) {
+      const botList = m.players.filter(pl => pl.isBot);
+      if (botList.length) {
+        m._lastBotNet = state.time;
+        sendNetPacket("bot_states", {
+          roomId: m.room.id,
+          bots: botList.map(b => ({
+            id: b.id, name: b.name, role: b.role,
+            x: b.x, y: b.y, z: b.z, yaw: b.yaw,
+            caught: !!b.caught, veilTimer: b.veilTimer || 0, scanTimer: b.scanTimer || 0
+          }))
+        });
+      }
     }
     if (uncaught.length === 0) finishMatch("seeker", tStr("win_seeker"));
     else if (!m.unlimited && m.timeLeft <= 0) finishMatch("hider", tStr("win_hider", { n: uncaught.length }));
