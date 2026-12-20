@@ -8,7 +8,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    window.THREE = THREE;
+    const s = document.createElement("script");
+    s.src = "script.js";
+    document.body.appendChild(s);
+  </script>
 </head>
 <body>
   <div id="app">
@@ -28,20 +41,20 @@
         <div class="crest-title">
           <div class="crest-emblem" aria-hidden="true">⚜</div>
           <div>
-            <div class="crest-kicker" data-i18n="crest_kicker">THREE REALMS • SINGLE-LAYER 3D</div>
+            
             <h1 data-i18n="game_title">Aether Veil</h1>
           </div>
         </div>
 
         <div class="lobby-toolbar">
-          <div class="relic-input"><span>ROOM</span><input id="room-id-input" type="text" maxlength="16" placeholder="AEG-742" autocomplete="off" /></div>
-          <button id="btn-create-room" class="relic-btn" type="button">New ID</button>
-          <button id="btn-copy-room" class="relic-btn" type="button">Copy Link</button>
-          <button id="btn-refresh-lobby" class="relic-btn" type="button" title="Refresh Gates">↻ Refresh</button>
-          <label class="relic-input">
-            <span data-i18n="hero_label">Hero</span>
-            <input id="player-name" type="text" maxlength="14" value="Aegis" autocomplete="off" />
-          </label>
+          <div class="relic-input"><span data-i18n="room_label">ROOM</span><input id="room-id-input" type="text" maxlength="16" placeholder="AEG-742" autocomplete="off" /></div>
+          <button id="btn-create-room" class="relic-btn" type="button" data-i18n="new_id">New ID</button>
+          <button id="btn-copy-room" class="relic-btn" type="button" data-i18n="copy_link">Copy Link</button>
+          <button id="btn-refresh-lobby" class="relic-btn" type="button" title="Refresh Gates" data-i18n="refresh_btn">↻ Refresh</button>
+          <div class="relic-input">
+            <span data-i18n="hero_label">Player</span>
+            <input id="player-name" type="text" inputmode="text" enterkeyhint="done" maxlength="14" value="Player 1" autocomplete="off" autocorrect="off" spellcheck="false" />
+          </div>
           <div class="role-picker" role="group" aria-label="Preferred Role">
             <button id="role-auto" class="role-pill active" type="button" data-role="auto" data-i18n="role_auto">AUTO</button>
             <button id="role-hider" class="role-pill" type="button" data-role="hider" data-i18n="role_hider">HIDER</button>
@@ -52,6 +65,7 @@
             <span class="pulse-dot"></span>
             <span data-i18n="realm_sync">Realm Sync</span>
           </div>
+          <button id="btn-lobby-lock" class="relic-btn touch-lock-btn" type="button" title="Lock UI against accidental swipe">🔓 LOCK</button>
           <button id="btn-lobby-fs" class="relic-btn" type="button" data-i18n="fullscreen">Fullscreen</button>
           <button id="bgm-toggle" class="relic-btn ghost">♪ BGM ON</button>
           <button id="sfx-toggle" class="relic-btn ghost">🔊 SFX ON</button>
@@ -82,6 +96,7 @@
         </div>
 
         <div class="hud-actions">
+          <button id="btn-touch-lock" class="hud-btn touch-lock-btn" type="button" title="Lock UI against accidental swipe">🔓 LOCK</button>
           <button id="btn-hud-bgm" class="hud-btn">BGM</button>
         <button id="btn-hud-sfx" class="hud-btn">SFX</button>
         <button id="btn-game-lang" class="hud-btn" type="button">EN</button>
@@ -98,6 +113,17 @@
           <div class="card-crest" data-i18n="gate_assembly">GATE ASSEMBLY</div>
           <h2 id="wait-room-title">Ashen Manor</h2>
           <p id="wait-subtitle">Waiting for 4/4 heroes to open the rift...</p>
+          <div class="overlay-role-row" style="margin-top:6px;">
+            <span data-i18n="match_time">Match Time:</span>
+            <select id="wait-duration-select" style="background:rgba(15,23,42,0.8);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:3px 8px;font-size:12px;">
+              <option value="60">1:00</option>
+              <option value="120">2:00</option>
+              <option value="150" selected>2:30</option>
+              <option value="180">3:00</option>
+              <option value="300">5:00</option>
+              <option value="0" data-i18n="unlimited">∞ Unlimited</option>
+            </select>
+          </div>
           <div class="overlay-role-row">
             <span data-i18n="your_role">Your Role:</span>
             <button id="wait-role-auto" class="role-pill small active" type="button" data-role="auto" data-i18n="role_auto">AUTO</button>
@@ -114,12 +140,12 @@
 
       <div id="leave-confirm-overlay" class="overlay hidden">
         <div class="relic-card">
-          <div class="card-crest">LEAVE REALM</div>
-          <h2>Return to Lobby?</h2>
-          <p>Your current match progress and gate slot will be released.</p>
+          <div class="card-crest" data-i18n="leave_realm_crest">LEAVE REALM</div>
+          <h2 data-i18n="return_lobby_q">Return to Lobby?</h2>
+          <p data-i18n="leave_desc">Your current match progress and gate slot will be released.</p>
           <div class="overlay-actions">
-            <button id="btn-confirm-leave" class="relic-btn danger" type="button">Leave Match</button>
-            <button id="btn-cancel-leave" class="relic-btn ghost" type="button">Stay</button>
+            <button id="btn-confirm-leave" class="relic-btn danger" type="button" data-i18n="leave_match">Leave Match</button>
+            <button id="btn-cancel-leave" class="relic-btn ghost" type="button" data-i18n="stay_btn">Stay</button>
           </div>
         </div>
       </div>
@@ -130,8 +156,10 @@
           <h2 id="result-title">Victory!</h2>
           <p id="result-summary">Match finished.</p>
           <div id="result-board" class="slot-list"></div>
+          <div id="result-sync-note" style="font-size:11px;color:#94a3b8;text-align:center;margin-bottom:6px;" data-i18n="result_sync_note">Choose your next action — status syncs for all players.</div>
           <div class="overlay-actions">
-            <button id="btn-play-again" class="relic-btn primary" type="button" data-i18n="reenter_gate">Re-Enter Gate</button>
+            <button id="btn-play-again" class="relic-btn primary" type="button" data-i18n="replay_btn">Replay</button>
+            <button id="btn-back-gate" class="relic-btn" type="button" data-i18n="back_to_gate">Back to Gate</button>
             <button id="btn-result-lobby" class="relic-btn ghost" type="button" data-i18n="lobby_btn_cap">Lobby</button>
           </div>
         </div>
@@ -147,7 +175,7 @@
 
         <div class="action-cluster" id="action-cluster">
           <button id="btn-door" class="act-btn door" type="button">
-            <span data-i18n="btn_door">DOOR</span>
+            <span data-i18n="btn_door">INTERACT</span>
             <small id="door-sub">Near</small>
           </button>
           <button id="btn-jump" class="act-btn jump" type="button">
@@ -165,6 +193,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="script.js"></script>
+
 </body>
 </html>

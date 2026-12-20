@@ -2,6 +2,7 @@
   const MAX_PLAYERS = 4;
   const MATCH_DURATION = 150;
   const SEEKER_VIEW_RANGE = 13.5;
+  const PULSE_WAVE_RANGE = 35.5;
   const WORLD = { halfW: 36, halfD: 28 };
   const PLAYER_RADIUS = 0.65;
 
@@ -74,11 +75,71 @@
   };
 
   const HERO_PRESETS = [
-    { armor: 0x10b981, trim: 0xa7f3d0, cape: 0x047857, hair: 0x064e3b },
-    { armor: 0x0ea5e9, trim: 0xbae6fd, cape: 0x0369a1, hair: 0x0c4a6e },
-    { armor: 0x14b8a6, trim: 0x99f6e4, cape: 0x0f766e, hair: 0x134e4a },
-    { armor: 0x22c55e, trim: 0xdcfce7, cape: 0x15803d, hair: 0x14532d }
+    { armor: 0x3b82f6, trim: 0x93c5fd, cape: 0x1d4ed8, hair: 0x1e3a8a, labelHex: "#60a5fa" }, // Player 1 - Blue
+    { armor: 0x10b981, trim: 0x6ee7b7, cape: 0x047857, hair: 0x064e3b, labelHex: "#34d399" }, // Player 2 - Emerald
+    { armor: 0xa855f7, trim: 0xd8b4fe, cape: 0x7e22ce, hair: 0x581c87, labelHex: "#c084fc" }, // Player 3 - Purple
+    { armor: 0xf59e0b, trim: 0xfde68a, cape: 0xb45309, hair: 0x78350f, labelHex: "#fbbf24" }  // Player 4 - Amber
   ];
+
+    function updateNameLabelSprite(sprite, text, isSeeker, isCaught, accentHex) {
+    if (!sprite || !sprite.material || !sprite.material.map) return;
+    const canvas = sprite.material.map.image;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = isCaught
+      ? "rgba(88, 28, 135, 0.92)"
+      : (isSeeker ? "rgba(185, 28, 28, 0.88)" : "rgba(15, 23, 42, 0.84)");
+    ctx.beginPath();
+    ctx.roundRect(14, 10, 228, 44, 22);
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = isCaught ? "#fb7185" : (isSeeker ? "#fbbf24" : (accentHex || "#38bdf8"));
+    ctx.stroke();
+
+    ctx.font = "bold 22px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isCaught ? "#fecdd3" : "#ffffff";
+    const prefix = isCaught ? "✕ " : (isSeeker ? "★ " : "");
+    const display = prefix + String(text || "Player").slice(0, 12);
+    ctx.fillText(display, 128, 33);
+    sprite.material.map.needsUpdate = true;
+  }
+
+  function createNameLabelSprite(text, isSeeker, accentHex) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = isSeeker ? "rgba(185, 28, 28, 0.88)" : "rgba(15, 23, 42, 0.84)";
+    ctx.beginPath();
+    ctx.roundRect(14, 10, 228, 44, 22);
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = isSeeker ? "#fbbf24" : (accentHex || "#38bdf8");
+    ctx.stroke();
+
+    ctx.font = "bold 24px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    const display = (isSeeker ? "★ " : "") + String(text || "Player").slice(0, 14);
+    ctx.fillText(display, 128, 33);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(4.2, 1.05, 1);
+    sprite.position.set(0, 4.35, 0);
+    return sprite;
+  }
 
   const channel = ("BroadcastChannel" in window) ? new BroadcastChannel("aether_veil_realms_v1") : null;
   const clientId = "p_" + Math.random().toString(36).slice(2, 8);
@@ -153,6 +214,10 @@
       preferredRole: state.preferredRole,
       roomId: state.currentRoomId || null,
       status: state.match && !state.match.ended ? "playing" : "waiting",
+      matchDuration: (() => {
+        const r = state.rooms.find(x => x.id === state.currentRoomId);
+        return r && typeof r.matchDuration === "number" ? r.matchDuration : MATCH_DURATION;
+      })(),
       ts: Date.now()
     }).catch(() => {});
   }
@@ -167,7 +232,11 @@
     state.rooms.forEach(r => {
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
       const bots = r.players.filter(p => p.isBot);
-      const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
+      const nowTs = Date.now();
+      const humans = entries
+        .filter(e => e.roomId === r.id && (e.id === clientId || !e.ts || nowTs - e.ts < 30000))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+        .slice(0, Math.max(0, cap - bots.length));
       r.players = humans.concat(bots).slice(0, cap);
       if (!r.hostId && humans.length) r.hostId = humans[0].id;
       const otherSeeker = humans.find(h => h.preferredRole === "seeker" && h.id !== clientId);
@@ -208,10 +277,10 @@
       if (pkt.kind === "rooms_sync" && pkt.payload && Array.isArray(pkt.payload.rooms)) {
         applyRemoteRooms(pkt.payload.rooms);
       } else if (pkt.kind === "match_start" && pkt.payload) {
-        const { roomId, players, seekerId } = pkt.payload;
+        const { roomId, players, seekerId, spawns, durationSec, endsAt } = pkt.payload;
         const room = state.rooms.find(r => r.id === roomId);
         if (room && state.currentRoomId === roomId && (!state.match || state.match.ended)) {
-          startMatch(room, { players, seekerId });
+          startMatch(room, { players, seekerId, spawns, durationSec, endsAt });
         }
       } else if (pkt.kind === "player_state" && state.match && pkt.payload) {
         const ps = pkt.payload;
@@ -244,6 +313,9 @@
       } else if (pkt.kind === "door_toggle" && pkt.payload) {
         const d = doors.find(x => x.id === pkt.payload.id);
         if (d) d.open = !!pkt.payload.open;
+      } else if (pkt.kind === "post_game_choice" && pkt.payload) {
+        const { playerId, choice } = pkt.payload;
+        if (playerId && choice) applyPostGameChoice(playerId, choice);
       }
     } catch (_) {}
   }
@@ -350,7 +422,7 @@
     en: {
       crest_kicker: "THREE REALMS • SINGLE-LAYER 3D",
       game_title: "Aether Veil",
-      hero_label: "Hero",
+      hero_label: "Player",
       role_auto: "AUTO", role_hider: "HIDER", role_seeker: "SEEKER",
       realm_sync: "Realm Sync", fullscreen: "Fullscreen", fullscreen_short: "FULLSCREEN",
       lobby_foot: "Enterable Houses • Interior Staircases • Smooth Flowing Rivers • Themed Ground Props",
@@ -361,7 +433,7 @@
       rotate_title: "Rotate to Landscape",
       rotate_desc: "Aether Veil 3D is tuned for landscape Fullscreen play. Tap below to continue in portrait.",
       continue_anyway: "Continue Anyway",
-      btn_door: "DOOR", btn_jump: "JUMP", btn_dash: "DASH",
+      btn_door: "DOOR", btn_door: "USE", shrine_used: "Sanctuary Shrine attuned — cooldowns reduced!", beacon_used: "Aether Beacon fired — Hiders revealed briefly!", portal_used: "Rift Portal warped you across the realm!", crate_used: "Hid inside cover crate — Veil active!", btn_jump: "JUMP", btn_dash: "DASH",
       skill_veil: "VEIL", skill_pulse: "PULSE", skill_veil_cap: "PRISM VEIL", skill_pulse_cap: "AETHER PULSE",
       ready: "Ready", near: "Near", toggle: "Toggle", roof: "Roof", air: "Air", tower: "Tower",
       hidden_suffix: "Hidden",
@@ -382,7 +454,16 @@
       room_2_name: "Dreamland Citadel", room_2_tag: "DREAM REALM",
       room_2_desc: "Horizontal crystal stream, 1–3 storey pastel manors, interior stairs & blossoms.",
       room_3_name: "Neon Grid Hub", room_3_tag: "FUTURE REALM",
-      room_3_desc: "Flowing coolant canal, single & multi-storey cyber blocks, stairs & holo-pylons."
+      room_3_desc: "Flowing coolant canal, single & multi-storey cyber blocks, stairs & holo-pylons.",
+      room_label: "ROOM", new_id: "New ID", copy_link: "Copy Link", refresh_btn: "↻ Refresh",
+      match_time: "Match Time:", unlimited: "∞ Unlimited",
+      leave_realm_crest: "LEAVE REALM", return_lobby_q: "Return to Lobby?",
+      leave_desc: "Your current match progress and gate slot will be released.",
+      leave_match: "Leave Match", stay_btn: "Stay",
+      result_sync_note: "Choose your next action — status syncs for all players.",
+      replay_btn: "Replay", back_to_gate: "Back to Gate",
+      waiting_replay: "Waiting for other players to choose Replay...",
+      waiting_gate: "Waiting for other players to return to Gate..."
     },
     "zh-TW": {
       crest_kicker: "三大秘境 • 單層 3D",
@@ -398,7 +479,7 @@
       rotate_title: "請轉為橫向",
       rotate_desc: "以太面紗 3D 針對橫向全螢幕最佳化；點擊下方可繼續直向遊玩。",
       continue_anyway: "仍要繼續",
-      btn_door: "開門", btn_jump: "跳躍", btn_dash: "衝刺",
+      btn_door: "開門", btn_door: "互動", shrine_used: "聖壇共鳴 — 冷卻時間縮短！", beacon_used: "以太信標啟動 — 短暫標記躲藏者！", portal_used: "裂隙傳送門已將你傳送！", crate_used: "躲入掩體箱 — 隱匿啟動！", btn_jump: "跳躍", btn_dash: "衝刺",
       skill_veil: "隱匿", skill_pulse: "脈衝", skill_veil_cap: "稜鏡隱匿", skill_pulse_cap: "以太脈衝",
       ready: "就緒", near: "靠近", toggle: "切換", roof: "屋頂", air: "空中", tower: "高塔",
       hidden_suffix: "未尋獲",
@@ -419,7 +500,16 @@
       room_2_name: "夢境堡壘", room_2_tag: "夢幻秘境",
       room_2_desc: "橫向晶流、1–3 層粉彩莊園、室內樓梯與花海。",
       room_3_name: "霓虹網格樞紐", room_3_tag: "未來秘境",
-      room_3_desc: "冷卻運河、單多層賽博建築、樓梯與全息尖碑。"
+      room_3_desc: "冷卻運河、單多層賽博建築、樓梯與全息尖碑。",
+      room_label: "房間", new_id: "新編號", copy_link: "複製連結", refresh_btn: "↻ 重新整理",
+      match_time: "對局時間：", unlimited: "∞ 無限",
+      leave_realm_crest: "離開秘境", return_lobby_q: "返回大廳？",
+      leave_desc: "目前的對局進度與傳送門席次將會釋出。",
+      leave_match: "離開對局", stay_btn: "留下",
+      result_sync_note: "請選擇下一步行動 — 狀態會同步給所有玩家。",
+      replay_btn: "再玩一次", back_to_gate: "返回傳送門",
+      waiting_replay: "等待其他玩家選擇再玩一次...",
+      waiting_gate: "等待其他玩家返回傳送門..."
     },
     vi: {
       crest_kicker: "BA CÕI • 3D MỘT TẦNG",
@@ -435,7 +525,7 @@
       rotate_title: "Xoay ngang màn hình",
       rotate_desc: "Màn Sương Aether 3D tối ưu cho chế độ ngang toàn màn hình. Chạm để tiếp tục dọc.",
       continue_anyway: "Vẫn tiếp tục",
-      btn_door: "CỬA", btn_jump: "NHẢY", btn_dash: "LƯỚT",
+      btn_door: "CỬA", btn_door: "TÁC", shrine_used: "Đền thờ cộng hưởng — giảm hồi chiêu!", beacon_used: "Hiệu lệnh Aether — lộ diện tạm thời!", portal_used: "Cổng dịch chuyển đã đưa bạn đi!", crate_used: "Nấp trong thùng — bật ẩn thân!", btn_jump: "NHẢY", btn_dash: "LƯỚT",
       skill_veil: "ẨN", skill_pulse: "XUNG", skill_veil_cap: "MÀN ẨN", skill_pulse_cap: "XUNG AETHER",
       ready: "Sẵn sàng", near: "Gần", toggle: "Đóng/Mở", roof: "Mái", air: "Bay", tower: "Tháp",
       hidden_suffix: "Đang ẩn",
@@ -456,7 +546,16 @@
       room_2_name: "Thành Mộng Ảo", room_2_tag: "CÕI MỘNG",
       room_2_desc: "Suối pha lê ngang, biệt thự pastel, cầu thang trong nhà & hoa.",
       room_3_name: "Trung Tâm Lưới", room_3_tag: "CÕI TƯƠNG LAI",
-      room_3_desc: "Kênh làm mát, khối cyber nhiều tầng, cầu thang & cột sáng."
+      room_3_desc: "Kênh làm mát, khối cyber nhiều tầng, cầu thang & cột sáng.",
+      room_label: "PHÒNG", new_id: "ID mới", copy_link: "Sao chép", refresh_btn: "↻ Làm mới",
+      match_time: "Thời gian:", unlimited: "∞ Vô hạn",
+      leave_realm_crest: "RỜI CÕI", return_lobby_q: "Quay về sảnh?",
+      leave_desc: "Tiến độ trận hiện tại và chỗ ở cổng sẽ được giải phóng.",
+      leave_match: "Rời trận", stay_btn: "Ở lại",
+      result_sync_note: "Chọn bước tiếp theo — trạng thái đồng bộ cho mọi người.",
+      replay_btn: "Chơi lại", back_to_gate: "Về cổng",
+      waiting_replay: "Đang chờ người chơi khác chọn Chơi lại...",
+      waiting_gate: "Đang chờ người chơi khác về cổng..."
     }
   };
   let currentLang = "en";
@@ -491,6 +590,8 @@
     }
     const camBtn = document.getElementById("btn-cam-mode");
     if (camBtn) camBtn.textContent = tStr("cam_prefix") + tStr(state.cameraMode === "follow" ? "cam_follow" : "cam_still");
+    const activeRoom = state.currentRoomId ? state.rooms.find(r => r.id === state.currentRoomId) : null;
+    if (activeRoom && state.match && !state.match.ended) randomizeMatchInteractives(activeRoom.id);
     const me = getMe();
     if (me) {
       document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role);
@@ -505,9 +606,9 @@
   }
 
   const state = {
-    screen: "lobby", cameraMode: "follow", playerName: "Aegis", preferredRole: "auto",
+    screen: "lobby", cameraMode: "follow", playerName: "Player 1", preferredRole: "auto",
     bgmOn: true, sfxOn: true, soundOn: true, currentRoomId: null,
-    rooms: [1, 2, 3].map(id => ({ ...THEMES[id], players: [], status: "waiting", maxPlayers: 4, hostId: null, seekerTakenBy: null })),
+    rooms: [1, 2, 3].map(id => ({ ...THEMES[id], players: [], status: "waiting", maxPlayers: 4, matchDuration: MATCH_DURATION, hostId: null, seekerTakenBy: null })),
     match: null, keys: new Set(), joy: { active: false, dx: 0, dy: 0, pointerId: null }, time: 0
   };
 
@@ -655,6 +756,7 @@
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
 
   const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  sunOrb.visible = false; // hidden to prevent camera-blocking disc in top-down/follow views
   scene.add(sunOrb);
 
   let mapGroup = new THREE.Group(); scene.add(mapGroup);
@@ -673,6 +775,9 @@
   let grassTufts = [];
   let windMotes = null;
   let sunShafts = [];
+  let accentRings = [];
+  let interactives = [];
+  let hidingProps = [];
 
   function addTree(x, z, leafColor, scale = 1, collide = true) {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, transparent: true, opacity: 1 });
@@ -694,30 +799,53 @@
 
   function addGroundProps(style, river) {
     const grassMat = new THREE.MeshStandardMaterial({
-      color: style === "dream" ? 0x6ee7b7 : (style === "neon" ? 0x14b8a6 : 0x4d6b53),
-      roughness: 0.8
+      color: style === "dream" ? 0x5eead4 : (style === "neon" ? 0x2dd4bf : 0x52795a),
+      roughness: 0.78,
+      side: THREE.DoubleSide
+    });
+    const grassTipMat = new THREE.MeshStandardMaterial({
+      color: style === "dream" ? 0xa7f3d0 : (style === "neon" ? 0x67e8f9 : 0x84a98c),
+      roughness: 0.72,
+      side: THREE.DoubleSide
     });
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0x646c78, roughness: 0.9 });
     const crystalMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.2, roughness: 0.25 });
     const flowerMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, emissive: 0xec4899, emissiveIntensity: 0.35 });
+    const bladeGeo = new THREE.ConeGeometry(0.24, 1.25, 4);
+    bladeGeo.translate(0, 0.625, 0);
 
-    for (let i = 0; i < 64; i++) {
-      const gx = ((i * 37) % (WORLD.halfW * 2 - 6)) - (WORLD.halfW - 3);
-      const gz = ((i * 53) % (WORLD.halfD * 2 - 6)) - (WORLD.halfD - 3);
+    for (let i = 0; i < 160; i++) {
+      const gx = ((i * 37 + (i % 7) * 5) % (WORLD.halfW * 2 - 6)) - (WORLD.halfW - 3);
+      const gz = ((i * 53 + (i % 5) * 7) % (WORLD.halfD * 2 - 6)) - (WORLD.halfD - 3);
       const nearRiver = river.axis === "z" ? Math.abs(gx - river.pos) < river.width * 0.65 : Math.abs(gz - river.pos) < river.width * 0.65;
       const onHouse = houseZones.some(h => gx >= h.minX - 1.5 && gx <= h.maxX + 1.5 && gz >= h.minZ - 1.5 && gz <= h.maxZ + 1.5);
       if (nearRiver || onHouse) continue;
 
-      if (style === "neon" && i % 4 === 0) {
+      if (style === "neon" && i % 11 === 0) {
         const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.45), crystalMat);
         pylon.position.set(gx, 0.9, gz); pylon.castShadow = true; mapGroup.add(pylon);
-      } else if (style === "manor" && i % 5 === 0) {
+      } else if (style === "manor" && i % 13 === 0) {
         const tomb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.35), stoneMat);
         tomb.position.set(gx, 0.65, gz); tomb.castShadow = true; mapGroup.add(tomb);
       } else {
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 5), i % 3 === 0 && style === "dream" ? flowerMat : grassMat);
-        blade.position.set(gx, 0.5, gz); blade.castShadow = true; mapGroup.add(blade);
-        grassTufts.push({ mesh: blade, phase: i * 0.65 });
+        const tuft = new THREE.Group();
+        tuft.position.set(gx, 0.02, gz);
+        const bladesInTuft = 3;
+        for (let b = 0; b < bladesInTuft; b++) {
+          const isFlower = style === "dream" && (i + b) % 9 === 0;
+          const mat = isFlower ? flowerMat : (b === 0 ? grassTipMat : grassMat);
+          const blade = new THREE.Mesh(bladeGeo, mat);
+          const ang = (b / bladesInTuft) * Math.PI * 2 + (i % 5) * 0.35;
+          blade.position.set(Math.cos(ang) * 0.28, 0, Math.sin(ang) * 0.28);
+          blade.rotation.z = Math.cos(ang) * 0.22;
+          blade.rotation.x = Math.sin(ang) * 0.22;
+          const sc = 0.72 + ((i * 13 + b * 7) % 10) * 0.065;
+          blade.scale.set(sc, sc * (isFlower ? 0.75 : 1.15), sc);
+          blade.castShadow = true;
+          tuft.add(blade);
+        }
+        mapGroup.add(tuft);
+        grassTufts.push({ mesh: tuft, x: gx, z: gz, phase: i * 0.65 });
       }
     }
   }
@@ -758,7 +886,7 @@
     const t = THEMES[themeId] || THEMES[1];
     scene.remove(mapGroup); mapGroup = new THREE.Group(); scene.add(mapGroup);
     wallColliders = []; occluders = []; stairRamps = []; roofPlatforms = []; houseZones = []; doors = [];
-    windTrees = []; grassTufts = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = [];
+    windTrees = []; grassTufts = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = []; interactives = []; hidingProps = []; windMotes = null;
     riverZone = { axis: t.river.axis, pos: t.river.pos, halfW: t.river.width * 0.5 };
 
     scene.background = new THREE.Color(t.sky);
@@ -793,17 +921,22 @@
       riverFlowBands.push({ mesh: band, lane, phase: i * 0.85, isVert: isVertRiver });
     }
 
-    // Wind motes
-    const moteCount = 110;
+    // Per-realm ambient particles (ash/snow, blossom petals, neon data motes)
+    const moteCount = 130;
     const motePos = new Float32Array(moteCount * 3);
+    const motePhase = new Float32Array(moteCount);
     for (let i = 0; i < moteCount; i++) {
-      motePos[i * 3] = (Math.random() - 0.5) * WORLD.halfW * 2.2;
-      motePos[i * 3 + 1] = 1.5 + Math.random() * 14;
-      motePos[i * 3 + 2] = (Math.random() - 0.5) * WORLD.halfD * 2.2;
+      motePos[i * 3] = (Math.random() * 2 - 1) * WORLD.halfW;
+      motePos[i * 3 + 1] = 0.6 + Math.random() * 5.2;
+      motePos[i * 3 + 2] = (Math.random() * 2 - 1) * WORLD.halfD;
+      motePhase[i] = Math.random() * Math.PI * 2;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
-    windMotes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xfff8dc, size: 0.5, transparent: true, opacity: 0.6 }));
+    const moteColor = themeId === 1 ? 0xe2e8f0 : (themeId === 2 ? 0xf9a8d4 : 0x38bdf8);
+    const moteMat = new THREE.PointsMaterial({ color: moteColor, size: themeId === 3 ? 0.42 : 0.48, transparent: true, opacity: 0.72, depthWrite: false });
+    windMotes = new THREE.Points(moteGeo, moteMat);
+    windMotes.userData = { themeId, phase: motePhase };
     mapGroup.add(windMotes);
 
     // Sunlight shafts
@@ -847,6 +980,15 @@
     t.bridges.forEach(b => {
       const deck = new THREE.Mesh(new THREE.BoxGeometry(b.w, 0.45, b.d), bridgeMat);
       deck.position.set(b.x, b.h * 0.5, b.z); deck.castShadow = true; deck.receiveShadow = true; mapGroup.add(deck);
+      // Decorative corner lanterns on each bridge for realm depth & readability
+      const bOffsets = [[-b.w * 0.44, -b.d * 0.42], [b.w * 0.44, -b.d * 0.42], [-b.w * 0.44, b.d * 0.42], [b.w * 0.44, b.d * 0.42]];
+      bOffsets.forEach(([ox, oz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.35, 6), roofMat);
+        post.position.set(b.x + ox, b.h * 0.5 + 0.85, b.z + oz);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), lampMat);
+        orb.position.set(b.x + ox, b.h * 0.5 + 1.62, b.z + oz);
+        mapGroup.add(post, orb);
+      });
       roofPlatforms.push({ minX: b.x - b.w * 0.5, maxX: b.x + b.w * 0.5, minZ: b.z - b.d * 0.5, maxZ: b.z + b.d * 0.5, topY: b.h * 0.5 + 0.22, isBridge: true });
     });
 
@@ -920,6 +1062,91 @@
 
     t.trees.forEach(([tx, tz], i) => addTree(tx, tz, t.treeLeaf, 0.9 + (i % 3) * 0.15, true));
     addGroundProps(t.propStyle, t.river);
+
+    randomizeMatchInteractives(themeId);
+  }
+
+
+  function isClearInteractiveSpot(x, z, placed) {
+    if (Math.abs(x) > WORLD.halfW - 4 || Math.abs(z) > WORLD.halfD - 4) return false;
+    if (riverZone.axis === "z" && Math.abs(x - riverZone.pos) < riverZone.halfW + 2.2) return false;
+    if (riverZone.axis === "x" && Math.abs(z - riverZone.pos) < riverZone.halfW + 2.2) return false;
+    for (const h of houseZones) {
+      if (x >= h.minX - 2.2 && x <= h.maxX + 2.2 && z >= h.minZ - 2.2 && z <= h.maxZ + 2.2) return false;
+    }
+    for (const c of wallColliders) {
+      if (x >= c.minX - 1.8 && x <= c.maxX + 1.8 && z >= c.minZ - 1.8 && z <= c.maxZ + 1.8) return false;
+    }
+    for (const p of placed) {
+      if (Math.hypot(x - p.x, z - p.z) < 6.5) return false;
+    }
+    return true;
+  }
+
+  function pickInteractiveCoords(count, placed) {
+    const coords = [];
+    for (let i = 0; i < count; i++) {
+      let chosen = null;
+      for (let attempt = 0; attempt < 90; attempt++) {
+        const x = (Math.random() * 2 - 1) * (WORLD.halfW - 5);
+        const z = (Math.random() * 2 - 1) * (WORLD.halfD - 5);
+        if (isClearInteractiveSpot(x, z, placed.concat(coords))) {
+          chosen = [Math.round(x * 10) / 10, Math.round(z * 10) / 10];
+          break;
+        }
+      }
+      if (!chosen) {
+        const fallback = [[-26, -18], [26, 18], [-12, -18], [12, 18], [0, -18], [0, 18], [-24, 6], [24, -6]];
+        chosen = fallback[i % fallback.length];
+      }
+      coords.push(chosen);
+      placed.push({ x: chosen[0], z: chosen[1] });
+    }
+    return coords;
+  }
+
+  function randomizeMatchInteractives(themeId) {
+    for (const it of interactives) {
+      if (it.mesh) mapGroup.remove(it.mesh);
+      if (it.coreMesh) mapGroup.remove(it.coreMesh);
+    }
+    interactives = [];
+    const placed = [];
+
+    const portalCoords = pickInteractiveCoords(2, placed);
+    portalCoords.forEach(([px, pz], idx) => {
+      const other = portalCoords[1 - idx];
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.18, 10, 28), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+      ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.25, pz);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }));
+      core.position.set(px, 0.18, pz);
+      mapGroup.add(ring, core);
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 8, mesh: ring, coreMesh: core });
+    });
+
+    const shrineCoords = pickInteractiveCoords(2, placed);
+    shrineCoords.forEach(([sx, sz], idx) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 }));
+      base.position.set(sx, 0.65, sz); base.castShadow = true;
+      mapGroup.add(base);
+      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base });
+    });
+
+    const beaconCoords = pickInteractiveCoords(1, placed);
+    beaconCoords.forEach(([bx, bz], idx) => {
+      const pyl = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      pyl.position.set(bx, 1.5, bz);
+      mapGroup.add(pyl);
+      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl });
+    });
+
+    const crateCoords = pickInteractiveCoords(2, placed);
+    crateCoords.forEach(([cx, cz], idx) => {
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
+      cr.position.set(cx, 0.7, cz); cr.castShadow = true;
+      mapGroup.add(cr);
+      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr });
+    });
   }
 
   function pointInRect(x, z, r) { return x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ; }
@@ -958,7 +1185,8 @@
   function setRevealMarker(playerId, pos, active) {
     let m = revealMarkers.get(playerId);
     if (!m) {
-      m = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      m = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 4), new THREE.MeshBasicMaterial({ color: 0xff2d8f }));
+      m.rotation.x = Math.PI;
       scene.add(m);
       revealMarkers.set(playerId, m);
     }
@@ -969,7 +1197,7 @@
     }
   }
 
-  function createHeroMesh(preset, isSeeker) {
+  function createHeroMesh(preset, isSeeker, playerName = "Player") {
     const g = new THREE.Group();
     const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
     const baseEmissiveIntensity = 0.35;
@@ -980,17 +1208,37 @@
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.3, 10), armorMat); torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
+    const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
+    g.add(nameSprite);
     if (isSeeker) {
-      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 6), trimMat); hL.position.set(-0.35, 2.9, 0); hL.rotation.z = 0.25;
-      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.9, 6), trimMat); hR.position.set(0.35, 2.9, 0); hR.rotation.z = -0.25;
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xff4d6d })); beacon.position.set(0, 3.6, 0);
-      g.add(hL, hR, beacon);
+      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hL.position.set(-0.42, 3.05, 0); hL.rotation.z = 0.32;
+      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hR.position.set(0.42, 3.05, 0); hR.rotation.z = -0.32;
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.set(0, 3.72, 0);
+      const auraRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 32), new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+      auraRing.rotation.x = -Math.PI / 2; auraRing.position.set(0, 0.14, 0);
+      g.add(hL, hR, beacon, auraRing);
+      g.userData.seekerAura = auraRing;
     } else {
       const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 8, 24), trimMat); halo.position.set(0, 2.88, -0.08); g.add(halo);
+      const caughtRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.65, 28), new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
+      caughtRing.rotation.x = -Math.PI / 2; caughtRing.position.set(0, 0.14, 0); caughtRing.visible = false;
+      g.add(caughtRing);
+      g.userData.caughtRing = caughtRing;
+      const caughtPin = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
+      caughtPin.position.set(0, 3.65, 0); caughtPin.visible = false;
+      g.add(caughtPin);
+      g.userData.caughtPin = caughtPin;
+
     }
     [armorMat, trimMat, capeMat, hairMat].forEach(m => {
       m.userData = { baseEmissive: m.emissive ? m.emissive.getHex() : 0x000000, baseEmissiveIntensity: m.emissiveIntensity ?? 0 };
     });
+
+    g.userData.nameSprite = nameSprite;
+    g.userData.presetHex = preset.labelHex;
+    g.userData.isSeeker = isSeeker;
+    g.userData.playerName = playerName;
+    g.userData.lastCaughtState = false;
     g.userData.materials = [armorMat, trimMat, capeMat, hairMat];
     return g;
   }
@@ -999,7 +1247,7 @@
   function rebuildPlayerMeshes() {
     playerMeshes.forEach(m => scene.remove(m)); playerMeshes.clear();
     if (!state.match) return;
-    state.match.players.forEach((p, idx) => { const mesh = createHeroMesh(HERO_PRESETS[idx % HERO_PRESETS.length], p.role === "seeker"); scene.add(mesh); playerMeshes.set(p.id, mesh); });
+    state.match.players.forEach((p, idx) => { const mesh = createHeroMesh(HERO_PRESETS[idx % HERO_PRESETS.length], p.role === "seeker", p.name); scene.add(mesh); playerMeshes.set(p.id, mesh); });
   }
 
   function getClaimedSeekerId() {
@@ -1050,9 +1298,11 @@
     } catch (_) {}
   }
   function checkOrientation() {
+    const active = document.activeElement;
+    if (Date.now() < inputFocusGuardUntil) return;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) return;
     const isPortrait = window.innerHeight > window.innerWidth;
     rotateHint.classList.toggle("hidden", !isPortrait);
-    if (isPortrait) lockLandscape();
   }
   async function toggleFullscreen() {
     try {
@@ -1065,7 +1315,69 @@
     } catch (_) {}
   }
 
+  let openDdMenu = null;
+  function closeCustomDropdown() {
+    if (openDdMenu && openDdMenu.parentNode) openDdMenu.parentNode.removeChild(openDdMenu);
+    openDdMenu = null;
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (openDdMenu && !openDdMenu.contains(e.target) && !e.target.closest(".aether-dd-btn")) {
+      closeCustomDropdown();
+    }
+  });
+  function mountThemedSelect(selectEl, options, onChange) {
+    if (!selectEl) return;
+    selectEl.style.display = "none";
+    const wrap = document.createElement("span");
+    wrap.className = "aether-dd-wrap";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "aether-dd-btn";
+    const syncLabel = () => {
+      const cur = options.find(o => String(o[0]) === String(selectEl.value)) || options[0];
+      btn.textContent = cur ? cur[1] : selectEl.value;
+    };
+    syncLabel();
+    btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const wasSame = openDdMenu && openDdMenu.dataset.ownerId === btn.dataset.ddKey;
+      closeCustomDropdown();
+      if (wasSame) return;
+      const rect = btn.getBoundingClientRect();
+      const menu = document.createElement("div");
+      menu.className = "aether-dd-menu";
+      menu.dataset.ownerId = btn.dataset.ddKey || String(Math.random());
+      options.forEach(([val, lbl]) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "aether-dd-item" + (String(val) === String(selectEl.value) ? " active" : "");
+        item.textContent = lbl;
+        item.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectEl.value = String(val);
+          syncLabel();
+          closeCustomDropdown();
+          onChange(val);
+        });
+        menu.appendChild(item);
+      });
+      document.body.appendChild(menu);
+      const top = Math.min(window.innerHeight - menu.offsetHeight - 8, rect.bottom + 4);
+      const left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, rect.left));
+      menu.style.top = top + "px";
+      menu.style.left = left + "px";
+      openDdMenu = menu;
+    });
+    wrap.appendChild(btn);
+    selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+  }
   function renderLobby() {
+    if (openDdMenu) return;
+    const _act = document.activeElement;
+    if (_act && (_act.id === "player-name" || _act.id === "room-id-input")) return;
+    if (Date.now() < inputFocusGuardUntil) return;
     roomsGrid.innerHTML = "";
     state.rooms.forEach(room => {
       const card = document.createElement("article"); card.className = "gate-card";
@@ -1074,10 +1386,14 @@
       const canSetCap = count === 0 || room.hostId === clientId;
       const bars = Array.from({ length: cap }, (_, i) => `<div class="slot-bar ${i < count ? "filled" : ""}"></div>`).join("");
       const realmIcon = room.id === 1 ? "🕯️" : (room.id === 2 ? "🌸" : "⚡");
+      const dur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
       const capSelect = `<select class="gate-cap-select" aria-label="Max players" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:6px;">` +
         [2, 3, 4].map(n => `<option value="${n}" ${n === cap ? "selected" : ""}>${n}P</option>`).join("") +
         `</select>`;
-      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}><span>${realmIcon}</span> ${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
+      const durSelect = `<select class="gate-dur-select" aria-label="Match duration" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:4px;">` +
+        [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]].map(([v, lbl]) => `<option value="${v}" ${v === dur ? "selected" : ""}>${lbl}</option>`).join("") +
+        `</select>`;
+      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}${durSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}><span>${realmIcon}</span> ${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
       const sel = card.querySelector(".gate-cap-select");
       if (sel) {
         sel.addEventListener("change", (ev) => {
@@ -1089,6 +1405,31 @@
           renderLobby();
         });
       }
+      const dsel = card.querySelector(".gate-dur-select");
+      if (dsel) {
+        dsel.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          room.matchDuration = parseInt(dsel.value, 10);
+          if (!room.hostId) room.hostId = clientId;
+          broadcastRooms();
+          renderLobby();
+        });
+      }
+      const capOpts = [[2, "2P"], [3, "3P"], [4, "4P"]];
+      const durOpts = [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]];
+      if (sel && !sel.disabled) mountThemedSelect(sel, capOpts, (v) => {
+        room.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, parseInt(v, 10) || 4));
+        if (!room.hostId) room.hostId = clientId;
+        broadcastRooms();
+        renderLobby();
+      });
+      if (dsel && !dsel.disabled) mountThemedSelect(dsel, durOpts, (v) => {
+        room.matchDuration = parseInt(v, 10);
+        room._durTs = Date.now();
+        if (!room.hostId) room.hostId = clientId;
+        broadcastRooms();
+        renderLobby();
+      });
       card.querySelector(".enter-btn").addEventListener("click", () => joinRoom(room.id));
       roomsGrid.appendChild(card);
     });
@@ -1099,6 +1440,8 @@
       id: r.id,
       status: r.status,
       maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)),
+      matchDuration: (typeof r.matchDuration === "number") ? r.matchDuration : MATCH_DURATION,
+      durTs: r._durTs || 0,
       hostId: r.hostId || null,
       seekerTakenBy: r.seekerTakenBy || null,
       players: r.players.map(p => ({
@@ -1116,6 +1459,14 @@
       local.players.forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
       (rr.players || []).forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
       if (typeof rr.maxPlayers === "number") local.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, rr.maxPlayers));
+      if (typeof rr.matchDuration === "number") {
+        const remTs = rr.durTs || rr.ts || 0;
+        const locTs = local._durTs || 0;
+        if (remTs >= locTs || local._durTs === undefined) {
+          local.matchDuration = rr.matchDuration;
+          local._durTs = remTs;
+        }
+      }
       if (rr.hostId) local.hostId = rr.hostId;
       if (rr.seekerTakenBy) local.seekerTakenBy = rr.seekerTakenBy;
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(local.maxPlayers) || MAX_PLAYERS));
@@ -1188,7 +1539,7 @@
   }, 5000);
 
   function joinRoom(roomId) {
-    state.playerName = (nameInput.value || "Aegis").trim() || "Aegis";
+    state.playerName = (nameInput.value || "Player 1").trim() || "Player 1";
     state.currentRoomId = roomId;
     state.rooms.forEach(r => { r.players = r.players.filter(p => p.id !== clientId); });
     const room = state.rooms.find(r => r.id === roomId); if (!room) return;
@@ -1196,7 +1547,14 @@
     if (room.players.length === 0 || !room.hostId) room.hostId = clientId;
     if (state.preferredRole === "seeker" && (!room.seekerTakenBy || room.seekerTakenBy === clientId)) room.seekerTakenBy = clientId;
     if (room.players.length < cap) room.players.push({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
+    const chosenDur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
+    room.matchDuration = chosenDur;
+    room._localDurTs = Date.now();
     document.getElementById("hud-room-name").textContent = room.name;
+    const hudTimerEl = document.getElementById("hud-timer");
+    if (hudTimerEl) {
+      hudTimerEl.textContent = chosenDur === 0 ? "∞" : `${String(Math.floor(chosenDur / 60)).padStart(2, "0")}:${String(Math.floor(chosenDur % 60)).padStart(2, "0")}`;
+    }
     buildThemeMap(room.id);
     trackPresenceState(); broadcastRooms(); switchScreen("game"); playSfx("click");
     if (room.players.length >= cap) scheduleMatchStart(room); else showWaiting(room);
@@ -1204,16 +1562,36 @@
 
   function fillRoomWithBots() {
     const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
-    const meEntry = room.players.find(p => p.id === clientId); if (meEntry) meEntry.preferredRole = state.preferredRole;
-    const names = ["Seraphina", "Valerius", "Lumina", "Noctis"]; let i = 0;
-    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); while (room.players.length < cap) room.players.push({ id: "bot_" + Math.random().toString(36).slice(2, 7), name: names[i++ % names.length] + "✦", isBot: true, preferredRole: "auto" });
+    const meEntry = room.players.find(p => p.id === clientId);
+    if (meEntry) meEntry.preferredRole = state.preferredRole;
+    else room.players.unshift({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
+    const names = ["Player 2", "Player 3", "Player 4", "Player 1"]; let i = 0;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); while (room.players.length < cap) room.players.push({ id: "bot_" + Math.random().toString(36).slice(2, 7), name: names[i++ % names.length], isBot: true, preferredRole: "auto" });
     broadcastRooms(); scheduleMatchStart(room);
   }
 
   function showWaiting(room) { waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
+  function formatMatchDuration(sec) {
+    if (sec === 0) return "∞";
+    const s = Math.max(0, Number(sec) || 0);
+    return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  }
   function syncWaitingOverlay() {
     const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
-    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS)); document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap });
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    const dur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
+    document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap }) + ` • ${tStr("match_time")} ${formatMatchDuration(dur)}`;
+    const wds = document.getElementById("wait-duration-select");
+    if (wds) {
+      wds.value = String(dur);
+      wds.disabled = room.players.length > 1 && room.hostId !== clientId;
+      const ddBtn = wds.nextElementSibling && wds.nextElementSibling.querySelector ? wds.nextElementSibling.querySelector(".aether-dd-btn") : null;
+      if (ddBtn) {
+        ddBtn.textContent = dur === 0 ? tStr("unlimited") : formatMatchDuration(dur);
+        ddBtn.disabled = wds.disabled;
+        ddBtn.style.opacity = wds.disabled ? "0.6" : "1";
+      }
+    }
     document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
       const p = room.players[i]; const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
       return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
@@ -1233,10 +1611,13 @@
       if (prefSeeker) {
         seekerIdx = players.findIndex(p => p.id === prefSeeker.id);
       } else {
-        const humanWantsHider = players.find(p => !p.isBot && p.preferredRole === "hider");
-        if (humanWantsHider) {
+        const hiderIds = new Set(players.filter(p => !p.isBot && p.preferredRole === "hider").map(p => p.id));
+        if (hiderIds.size > 0) {
           const botCandidates = players.map((p, i) => ({ p, i })).filter(x => x.p.isBot);
-          seekerIdx = botCandidates.length ? botCandidates[0].i : 0;
+          const nonHiderHumans = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && !hiderIds.has(x.p.id));
+          if (botCandidates.length) seekerIdx = botCandidates[0].i;
+          else if (nonHiderHumans.length) seekerIdx = nonHiderHumans[0].i;
+          else seekerIdx = 0;
         } else {
           // Pick deterministic index based on sorted roster so all clients agree
           const hostId = sortedIds[0];
@@ -1301,15 +1682,51 @@
     const forcedSeekerId = syncMeta && syncMeta.seekerId ? syncMeta.seekerId : null;
     const roled = resolveRoles(room.players, forcedSeekerId);
     const seekerObj = roled.find(p => p.role === "seeker");
-    const spawns = [[-31, -23], [31, -23], [-31, 23], [31, 23]];
-    const players = roled.map((p, idx) => ({
-      id: p.id, name: p.name, isBot: !!p.isBot, role: p.role,
-      x: spawns[idx % spawns.length][0], z: spawns[idx % spawns.length][1],
-      tx: spawns[idx % spawns.length][0], ty: 0, tz: spawns[idx % spawns.length][1], tyaw: 0,
-      y: 0, vy: 0, grounded: true, yaw: 0, caught: false,
-      dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: 0, scanTimer: 0, botTimer: 0, botAngle: Math.random() * Math.PI * 2
-    }));
-    state.match = { room, timeLeft: MATCH_DURATION, players, ended: false, seekerId: seekerObj ? seekerObj.id : null };
+    const spawnPool = [
+      [-31, -23], [31, -23], [-31, 23], [31, 23],
+      [-28, 0], [28, 0], [0, -22], [0, 22],
+      [-14, -22], [14, -22], [-14, 22], [14, 22],
+      [-32, -12], [32, -12], [-32, 12], [32, 12]
+    ];
+    const syncSpawns = (syncMeta && Array.isArray(syncMeta.spawns)) ? syncMeta.spawns : null;
+    const chosenSpawns = syncSpawns || (() => {
+      const pool = spawnPool.map(pt => [
+        Math.max(-WORLD.halfW + 3, Math.min(WORLD.halfW - 3, pt[0] + (Math.random() - 0.5) * 5.5)),
+        Math.max(-WORLD.halfD + 3, Math.min(WORLD.halfD - 3, pt[1] + (Math.random() - 0.5) * 5.5))
+      ]);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = [];
+      for (const pt of pool) {
+        if (picked.every(p => Math.hypot(p[0] - pt[0], p[1] - pt[1]) >= 14)) {
+          picked.push(pt);
+        }
+        if (picked.length >= roled.length) break;
+      }
+      while (picked.length < roled.length) {
+        picked.push(pool[picked.length % pool.length]);
+      }
+      return picked;
+    })();
+    const players = roled.map((p, idx) => {
+      const sp = chosenSpawns[idx % chosenSpawns.length] || [-31, -23];
+      return {
+        id: p.id, name: p.name, isBot: !!p.isBot, role: p.role,
+        x: sp[0], z: sp[1],
+        tx: sp[0], ty: 0, tz: sp[1], tyaw: 0,
+        y: 0, vy: 0, grounded: true, yaw: 0, caught: false,
+        dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: 0, scanTimer: 0, botTimer: 0, botAngle: Math.random() * Math.PI * 2,
+        lastSeenX: null, lastSeenZ: null, searchTimer: 0
+      };
+    });
+    const durationSec = (syncMeta && typeof syncMeta.durationSec === "number")
+      ? syncMeta.durationSec
+      : ((typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION);
+    const unlimited = durationSec === 0;
+    const endsAt = unlimited ? null : ((syncMeta && typeof syncMeta.endsAt === "number") ? syncMeta.endsAt : (Date.now() + durationSec * 1000));
+    state.match = { room, durationSec, unlimited, endsAt, timeLeft: unlimited ? Infinity : Math.max(0, (endsAt - Date.now()) / 1000), players, ended: false, seekerId: seekerObj ? seekerObj.id : null };
     startBgm(room.id);
     trackPresenceState();
     const sortedIds = room.players.map(p => p.id).sort();
@@ -1318,7 +1735,10 @@
       sendNetPacket("match_start", {
         roomId: room.id,
         players: room.players,
-        seekerId: state.match.seekerId
+        seekerId: state.match.seekerId,
+        spawns: chosenSpawns,
+        durationSec,
+        endsAt
       });
     }
     rebuildPlayerMeshes();
@@ -1363,16 +1783,75 @@
 
   function toggleCameraMode() { state.cameraMode = state.cameraMode === "follow" ? "still" : "follow"; document.getElementById("btn-cam-mode").textContent = tStr("cam_prefix") + tStr(state.cameraMode === "follow" ? "cam_follow" : "cam_still"); playSfx("click"); }
   function triggerJump() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || !me.grounded) return; me.vy = 21.5; me.grounded = false; playSfx("jump"); }
+  let lastDoorToggleAt = 0;
+  function pickBestDoor(me, maxDist = 6.2) {
+    const fx = Math.sin(me.yaw || 0), fz = Math.cos(me.yaw || 0);
+    let best = null, bestScore = Infinity;
+    for (const d of doors) {
+      if (me.y >= d.height) continue;
+      const dx = d.x - me.x, dz = d.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxDist) continue;
+      const align = dist > 0.001 ? (dx * fx + dz * fz) / dist : 1;
+      const score = dist - align * 1.35;
+      if (score < bestScore) { bestScore = score; best = d; }
+    }
+    return best;
+  }
+  function pickBestInteractive(me, maxDist = 4.6) {
+    let best = null, bestD = maxDist;
+    for (const it of interactives) {
+      if (it.cd > 0) continue;
+      const d = Math.hypot(it.x - me.x, it.z - me.z);
+      if (d <= bestD) { bestD = d; best = it; }
+    }
+    return best;
+  }
   function triggerDoor() {
     const me = getMe(); if (!me || !state.match || state.match.ended || me.caught) return;
     if (me.y >= 2.8) return;
-    const near = doors.filter(d => Math.hypot(d.x - me.x, d.z - me.z) < 7.5 && me.y < d.height);
-    if (!near.length) { showBanner(tStr("door_walk_hint"), 1200); return; }
-    near.forEach(d => { d.open = !d.open; sendNetPacket("door_toggle", { id: d.id, open: d.open }); });
-    playSfx(near[0].open ? "door_open" : "door_close");
-    showBanner(tStr(near[0].open ? "door_opened" : "door_closed"), 1200);
+    const now = Date.now();
+    if (now - lastDoorToggleAt < 320) return;
+    const inter = pickBestInteractive(me, 4.6);
+    if (inter) {
+      lastDoorToggleAt = now;
+      inter.cd = inter.maxCd;
+      if (inter.type === "portal") {
+        me.x = inter.destX; me.z = inter.destZ; me.tx = me.x; me.tz = me.z;
+        spawnAccentRing(me.x, me.y, me.z, 0xa855f7, 4.5, 0.55);
+        playSfx("skill");
+        showBanner(tStr("portal_used"), 1700);
+      } else if (inter.type === "shrine") {
+        me.skillCd = Math.max(0, me.skillCd - 4.5);
+        me.dashCd = Math.max(0, me.dashCd - 1.5);
+        spawnAccentRing(me.x, me.y, me.z, 0x34d399, 4.2, 0.5);
+        playSfx("skill");
+        showBanner(tStr("shrine_used"), 1700);
+      } else if (inter.type === "beacon") {
+        me.scanTimer = Math.max(me.scanTimer, 3.2);
+        pulseWaveTimer = 1.25;
+        spawnAccentRing(me.x, me.y, me.z, 0xfbbf24, 6.5, 0.65);
+        playSfx("skill");
+        showBanner(tStr("beacon_used"), 1700);
+      } else if (inter.type === "crate") {
+        me.veilTimer = Math.max(me.veilTimer, 4.2);
+        spawnAccentRing(me.x, me.y, me.z, 0x38bdf8, 3.2, 0.45);
+        playSfx("skill");
+        showBanner(tStr("crate_used"), 1700);
+      }
+      sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+      return;
+    }
+    const target = pickBestDoor(me, 6.2);
+    if (!target) { showBanner(tStr("door_walk_hint"), 1200); return; }
+    lastDoorToggleAt = now;
+    target.open = !target.open;
+    sendNetPacket("door_toggle", { id: target.id, open: target.open });
+    spawnAccentRing(target.x, 0.1, target.z, target.open ? 0x34d399 : 0xfbbf24, 3.4, 0.45);
+    playSfx(target.open ? "door_open" : "door_close");
+    showBanner(tStr(target.open ? "door_opened" : "door_closed"), 1200);
   }
-  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; playSfx("dash"); }
+  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; spawnAccentRing(me.x, me.y, me.z, 0xc084fc, 4.2, 0.42); playSfx("dash"); }
   function triggerSkill() {
     const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.skillCd > 0) return;
     if (me.role === "hider") { me.veilTimer = 5.0; me.skillCd = 9.0; showBanner(tStr("veil_active"), 1800); }
@@ -1390,7 +1869,21 @@
   }
   bindActionButton("btn-door", triggerDoor); bindActionButton("btn-jump", triggerJump); bindActionButton("btn-dash", triggerDash); bindActionButton("btn-skill", triggerSkill);
 
-  window.addEventListener("resize", () => { const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); checkOrientation(); drawLobbyValley(); });
+  let lastViewportW = window.innerWidth;
+  let lastViewportH = window.innerHeight;
+  window.addEventListener("resize", () => {
+    const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+    const active = document.activeElement;
+    const editingInput = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT");
+    const dw = Math.abs(window.innerWidth - lastViewportW);
+    const dh = Math.abs(window.innerHeight - lastViewportH);
+    lastViewportW = window.innerWidth; lastViewportH = window.innerHeight;
+    if (!(editingInput && dw < 40 && dh > 90)) {
+      checkOrientation();
+    }
+    drawLobbyValley();
+  });
   window.addEventListener("keydown", e => { const k = e.key.toLowerCase(); state.keys.add(k); if (k === " ") triggerJump(); if (k === "e" || k === "f") triggerDoor(); });
   window.addEventListener("keyup", e => state.keys.delete(e.key.toLowerCase()));
 
@@ -1419,7 +1912,59 @@
       leaveRoom();
     }
   };
+  const waitDurSel = document.getElementById("wait-duration-select");
+  if (waitDurSel) {
+    waitDurSel.addEventListener("change", () => {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!room) return;
+      room.matchDuration = parseInt(waitDurSel.value, 10);
+      room._durTs = Date.now();
+      trackPresenceState();
+      broadcastRooms();
+      syncWaitingOverlay();
+    });
+  }
+  if (waitDurSel && !waitDurSel.dataset.themed) {
+    waitDurSel.dataset.themed = "1";
+    mountThemedSelect(waitDurSel, [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]], (v) => {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!room) return;
+      room.matchDuration = parseInt(v, 10);
+      room._durTs = Date.now();
+      trackPresenceState();
+      broadcastRooms();
+      syncWaitingOverlay();
+    });
+  }
+  
+  let touchLocked = false;
+  function preventSwipeGuard(e) {
+    if (!touchLocked) return;
+    if (e.target && e.target.closest && e.target.closest("button, select, input, #joystick-zone")) return;
+    e.preventDefault();
+  }
+  document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
+  function syncLockButtons() {
+    document.querySelectorAll(".touch-lock-btn").forEach(btn => {
+      btn.textContent = touchLocked ? "🔒 LOCKED" : "🔓 LOCK";
+      btn.classList.toggle("locked", touchLocked);
+    });
+  }
+  function toggleTouchLock() {
+    touchLocked = !touchLocked;
+    document.body.classList.toggle("ios-scroll-lock", touchLocked);
+    syncLockButtons();
+    showBanner(touchLocked ? "Screen locked against accidental swipe-down" : "Screen lock off", 1400);
+    playSfx("click");
+  }
+  bindHudTap(document.getElementById("btn-touch-lock"), toggleTouchLock);
+  bindHudTap(document.getElementById("btn-lobby-lock"), toggleTouchLock);
+
   bindHudTap(document.getElementById("btn-lobby-fs"), toggleFullscreen);
+  let inputFocusGuardUntil = 0;
+  document.addEventListener("fullscreenchange", () => {
+    inputFocusGuardUntil = Date.now() + 900;
+  });
   bindHudTap(document.getElementById("btn-fullscreen"), toggleFullscreen);
   bindHudTap(document.getElementById("btn-cam-mode"), toggleCameraMode);
   bindHudTap(document.getElementById("btn-leave-room"), openLeaveConfirm);
@@ -1434,8 +1979,12 @@
   if (cancelLeaveBtn) cancelLeaveBtn.addEventListener("click", () => {
     if (leaveConfirmOverlay) leaveConfirmOverlay.classList.add("hidden");
   });
-  document.getElementById("btn-cancel-wait").addEventListener("click", leaveRoom); document.getElementById("btn-result-lobby").addEventListener("click", leaveRoom);
-  document.getElementById("btn-fill-bots").addEventListener("click", fillRoomWithBots); document.getElementById("btn-play-again").addEventListener("click", () => { const rid = state.currentRoomId || 1; leaveRoom(); joinRoom(rid); });
+  document.getElementById("btn-cancel-wait").addEventListener("click", leaveRoom);
+  document.getElementById("btn-result-lobby").addEventListener("click", () => submitPostGameChoice("lobby"));
+  document.getElementById("btn-fill-bots").addEventListener("click", fillRoomWithBots);
+  document.getElementById("btn-play-again").addEventListener("click", () => submitPostGameChoice("replay"));
+  const backGateBtn = document.getElementById("btn-back-gate");
+  if (backGateBtn) backGateBtn.addEventListener("click", () => submitPostGameChoice("gate"));
   function syncAudioButtons() {
     state.soundOn = state.bgmOn || state.sfxOn;
     const b1 = document.getElementById("bgm-toggle");
@@ -1465,14 +2014,38 @@
   bindHudTap(document.getElementById("btn-hud-sfx"), toggleSfx);
   syncAudioButtons();
 
-  const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 54;
+  const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 70;
   joyZone.addEventListener("pointerdown", e => { if (e.target.closest(".hud-top, .hud-btn, button")) return; e.preventDefault(); try { joyZone.setPointerCapture(e.pointerId); } catch (_) {} state.joy.active = true; state.joy.pointerId = e.pointerId; updateJoy(e); });
   joyZone.addEventListener("pointermove", e => { if (state.joy.active && e.pointerId === state.joy.pointerId) updateJoy(e); });
   const endJoy = e => { if (e.pointerId === state.joy.pointerId) { state.joy.active = false; state.joy.dx = 0; state.joy.dy = 0; joyKnob.style.transform = "translate(0px,0px)"; } };
   joyZone.addEventListener("pointerup", endJoy); joyZone.addEventListener("pointercancel", endJoy);
-  function updateJoy(e) { const r = joyZone.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const dist = Math.hypot(dx, dy); if (dist > JOY_MAX) { dx = (dx / dist) * JOY_MAX; dy = (dy / dist) * JOY_MAX; } joyKnob.style.transform = `translate(${dx}px,${dy}px)`; state.joy.dx = dx / JOY_MAX; state.joy.dy = dy / JOY_MAX; }
+  function updateJoy(e) { const r = joyZone.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const dist = Math.hypot(dx, dy); const clamped = Math.min(dist, JOY_MAX); const nx = dist > 0.001 ? dx / dist : 0; const ny = dist > 0.001 ? dy / dist : 0; joyKnob.style.transform = `translate(${nx * clamped}px,${ny * clamped}px)`; const mag = clamped / JOY_MAX; const dz = 0.14; const scaled = mag < dz ? 0 : Math.pow((mag - dz) / (1 - dz), 1.15); state.joy.dx = nx * scaled; state.joy.dy = ny * scaled; }
 
-  function updateDoors(dt) { doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52); d.leaf.position.x = d.openAnim * (d.width * 0.45); }); }
+  function spawnAccentRing(x, y, z, colorHex = 0x38bdf8, maxScale = 6.0, duration = 0.6) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.82, 32), mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + 0.14, z);
+    scene.add(ring);
+    accentRings.push({ mesh: ring, mat, age: 0, duration, maxScale });
+  }
+  function updateDoors(dt) {
+    doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52); d.leaf.position.x = d.openAnim * (d.width * 0.45); });
+    for (let i = accentRings.length - 1; i >= 0; i--) {
+      const r = accentRings[i];
+      r.age += dt;
+      const p = Math.min(1, r.age / r.duration);
+      const sc = 0.6 + p * r.maxScale;
+      r.mesh.scale.set(sc, sc, 1);
+      r.mat.opacity = (1 - p) * 0.75;
+      if (p >= 1) {
+        scene.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        r.mat.dispose();
+        accentRings.splice(i, 1);
+      }
+    }
+  }
 
   function updateEnvironmentAnimations(dt) {
     const t = state.time;
@@ -1497,28 +2070,86 @@
       tr.crown.rotation.x = Math.cos(t * 1.3 + tr.phase * 0.7) * 0.05;
     }
     for (const g of grassTufts) {
-      g.mesh.rotation.z = Math.sin(t * 2.6 + g.phase) * 0.14;
-    }
-    if (windMotes) {
-      const arr = windMotes.geometry.attributes.position.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i] += dt * 4.5;
-        arr[i + 1] += Math.sin(t * 2.2 + i) * dt * 0.9;
-        arr[i + 2] += Math.cos(t * 1.5 + i) * dt * 1.2;
-        if (arr[i] > WORLD.halfW + 6) arr[i] = -WORLD.halfW - 6;
+      const gust = Math.sin(t * 2.3 + (g.x || 0) * 0.16 + (g.z || 0) * 0.11 + g.phase);
+      let bendX = gust * 0.22;
+      let bendZ = Math.cos(t * 1.85 + g.phase) * 0.14;
+      if (state.match && state.match.players) {
+        for (const pl of state.match.players) {
+          if (!pl || pl.caught || pl.y > 1.5) continue;
+          const dx = (g.x || 0) - pl.x;
+          const dz = (g.z || 0) - pl.z;
+          const d2 = dx * dx + dz * dz;
+          const rMax = pl.dashTimer > 0 ? 5.2 : 2.8;
+          if (d2 > 0.01 && d2 < rMax * rMax) {
+            const dist = Math.sqrt(d2);
+            const push = (1 - dist / rMax) * (pl.dashTimer > 0 ? 0.72 : 0.36);
+            bendZ += (dx / dist) * push;
+            bendX -= (dz / dist) * push;
+          }
+        }
       }
-      windMotes.geometry.attributes.position.needsUpdate = true;
+      g.mesh.rotation.z = bendZ;
+      g.mesh.rotation.x = bendX;
     }
+
     const sunAngle = t * 0.1;
     const sx = Math.cos(sunAngle) * 52;
     const sy = 36 + Math.sin(sunAngle) * 10;
     const sz = 24 + Math.sin(sunAngle * 0.7) * 14;
     sun.position.set(sx, sy, sz);
-    sunOrb.position.set(sx * 1.45, sy * 1.45, sz * 1.45);
+    sunOrb.visible = false; sunOrb.position.set(sx * 1.45, sy * 1.45, sz * 1.45);
     sun.intensity = 2.55 + Math.sin(t * 0.8) * 0.28;
     for (const s of sunShafts) {
       s.mesh.position.x = s.baseX + Math.sin(t * 0.5 + s.phase) * 3.8;
       s.mesh.material.opacity = 0.065 + 0.045 * Math.sin(t * 1.2 + s.phase);
+    }
+    if (windMotes && windMotes.geometry && windMotes.geometry.attributes.position) {
+      const arr = windMotes.geometry.attributes.position.array;
+      const tid = (windMotes.userData && windMotes.userData.themeId) || 1;
+      const phases = windMotes.userData && windMotes.userData.phase;
+      for (let i = 0; i < arr.length; i += 3) {
+        const idx = i / 3;
+        const ph = phases ? phases[idx] : idx;
+        if (tid === 1) {
+          // Ashen Manor: brisk swirling snow/ash flakes
+          arr[i] += Math.cos(t * 1.4 + ph) * dt * 3.1;
+          arr[i + 1] -= dt * 2.4;
+          arr[i + 2] += Math.sin(t * 1.6 + ph) * dt * 2.6;
+          if (arr[i + 1] < 0.35) arr[i + 1] = 5.6;
+        } else if (tid === 2) {
+          // Dreamland Citadel: sweeping blossom leaves / petals
+          arr[i] += dt * 3.6 + Math.sin(t * 2.6 + ph) * dt * 2.2;
+          arr[i + 1] -= dt * 1.6;
+          arr[i + 2] += Math.cos(t * 2.2 + ph) * dt * 2.1;
+          if (arr[i + 1] < 0.4) arr[i + 1] = 5.5;
+        } else {
+          // Neon Grid Hub: rising & gliding data diamonds
+          arr[i] += Math.sin(t * 2.4 + ph) * dt * 2.8;
+          arr[i + 1] += Math.cos(t * 2.9 + ph) * dt * 1.4;
+          arr[i + 2] += dt * 3.8;
+          if (arr[i + 2] > WORLD.halfD) arr[i + 2] = -WORLD.halfD;
+        }
+        // Interactive wake/repulsion from nearby players (stronger when dashing!)
+        if (state.match && state.match.players) {
+          for (const pl of state.match.players) {
+            if (!pl || pl.caught) continue;
+            const dx = arr[i] - pl.x;
+            const dz = arr[i + 2] - pl.z;
+            const d2 = dx * dx + dz * dz;
+            const rMax = pl.dashTimer > 0 ? 9.5 : 5.2;
+            if (d2 > 0.04 && d2 < rMax * rMax && Math.abs(arr[i + 1] - (pl.y + 1.4)) < 4.5) {
+              const dist = Math.sqrt(d2);
+              const force = (1 - dist / rMax) * (pl.dashTimer > 0 ? 18.0 : 7.5) * dt;
+              arr[i] += (dx / dist) * force;
+              arr[i + 1] += force * 0.45;
+              arr[i + 2] += (dz / dist) * force;
+            }
+          }
+        }
+        if (arr[i] > WORLD.halfW) arr[i] = -WORLD.halfW;
+        if (arr[i] < -WORLD.halfW) arr[i] = WORLD.halfW;
+      }
+      windMotes.geometry.attributes.position.needsUpdate = true;
     }
   }
 
@@ -1600,9 +2231,25 @@
   function updateMatch(dt) {
     const m = state.match; if (!m || m.ended) return;
     updateDoors(dt);
+    for (const it of interactives) {
+      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
+      if (it.mesh) {
+        if (it.type === "portal") it.mesh.rotation.z += dt * 1.4;
+        if (it.type === "beacon") { it.mesh.rotation.y += dt * 2.1; it.mesh.position.y = 1.5 + Math.sin(state.time * 3.2) * 0.25; }
+        it.mesh.scale.setScalar(it.cd > 0 ? 0.65 : 1.0); if (it.coreMesh) it.coreMesh.scale.setScalar(it.cd > 0 ? 0.65 : 1.0);
+      }
+    }
     updateEnvironmentAnimations(dt);
-    m.timeLeft = Math.max(0, m.timeLeft - dt);
-    document.getElementById("hud-timer").textContent = `${String(Math.floor(m.timeLeft / 60)).padStart(2, "0")}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}`;
+    if (m.unlimited) {
+      m.timeLeft = Infinity;
+      document.getElementById("hud-timer").textContent = "∞";
+    } else if (typeof m.endsAt === "number") {
+      m.timeLeft = Math.max(0, (m.endsAt - Date.now()) / 1000);
+      document.getElementById("hud-timer").textContent = `${String(Math.floor(m.timeLeft / 60)).padStart(2, "0")}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}`;
+    } else {
+      m.timeLeft = Math.max(0, m.timeLeft - dt);
+      document.getElementById("hud-timer").textContent = `${String(Math.floor(m.timeLeft / 60)).padStart(2, "0")}:${String(Math.floor(m.timeLeft % 60)).padStart(2, "0")}`;
+    }
     const me = getMe(), seeker = m.players.find(p => p.role === "seeker");
 
     if (seeker && !seeker.caught) { viewRangeRing.visible = true; viewRangeFill.visible = true; viewRangeRing.position.set(seeker.x, seeker.y + 0.08, seeker.z); viewRangeFill.position.set(seeker.x, seeker.y + 0.05, seeker.z); }
@@ -1636,8 +2283,167 @@
           if (Math.hypot(state.joy.dx, state.joy.dy) > 0.08) { ix = state.joy.dx; iz = state.joy.dy; }
         } else if (p.isBot && !p.caught) {
           p.botTimer -= dt;
-          if (p.botTimer <= 0) { p.botTimer = 0.9 + Math.random() * 1.3; if (p.role === "seeker") { const t = m.players.find(h => h.role === "hider" && !h.caught); if (t) p.botAngle = Math.atan2(t.z - p.z, t.x - p.x); } else { p.botAngle += (Math.random() - 0.5) * 2.4; if (p.grounded && Math.random() < 0.25) { p.vy = 21.5; p.grounded = false; } } }
-          ix = Math.cos(p.botAngle) * 0.72; iz = Math.sin(p.botAngle) * 0.72;
+          if (p.botTimer <= 0) {
+            p.botTimer = p.role === "seeker" ? 0.25 : (0.9 + Math.random() * 1.3);
+            if (p.role === "seeker") {
+              // Trigger Aether Pulse proactively when no hider is directly visible
+              if (p.skillCd <= 0 && (!p.searchTimer || p.searchTimer <= 0.5)) {
+                p.scanTimer = 4.5; p.skillCd = 10.0; pulseWaveTimer = 1.35;
+              }
+              const visibleHiders = m.players.filter(h => {
+                if (h.role !== "hider" || h.caught) return false;
+                const dist = Math.hypot(h.x - p.x, h.z - p.z);
+                if (p.scanTimer > 0) return dist <= PULSE_WAVE_RANGE;
+                if (h.veilTimer > 0 && dist > 3.2) return false;
+                if (dist > SEEKER_VIEW_RANGE + 3.0) return false;
+                const angleToHider = Math.atan2(h.x - p.x, h.z - p.z);
+                let diff = angleToHider - p.yaw;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                const inCone = Math.abs(diff) <= 1.55 || dist < 6.8;
+                return inCone && (dist < 4.2 || hasLineOfSight(p, h));
+              });
+              const chaseTarget = visibleHiders.length
+                ? [...visibleHiders].sort((a, b) => {
+                    const da = Math.hypot(a.x - p.x, a.z - p.z) - (a.veilTimer > 0 ? 4 : 0);
+                    const db = Math.hypot(b.x - p.x, b.z - p.z) - (b.veilTimer > 0 ? 4 : 0);
+                    return da - db;
+                  })[0]
+                : null;
+              if (chaseTarget) {
+                p.lastSeenX = chaseTarget.x;
+                p.lastSeenZ = chaseTarget.z;
+                p.lastSeenVx = (chaseTarget.x - (chaseTarget._prevBotX ?? chaseTarget.x)) / 0.25;
+                p.lastSeenVz = (chaseTarget.z - (chaseTarget._prevBotZ ?? chaseTarget.z)) / 0.25;
+                chaseTarget._prevBotX = chaseTarget.x;
+                chaseTarget._prevBotZ = chaseTarget.z;
+                p.searchTimer = 6.5;
+              } else if (p.searchTimer > 0) {
+                p.searchTimer = Math.max(0, p.searchTimer - 0.25);
+              }
+
+              if (chaseTarget) {
+                const distToGoal = Math.hypot(chaseTarget.x - p.x, chaseTarget.z - p.z);
+                const leadSec = Math.min(0.65, distToGoal / 18);
+                let goalX = chaseTarget.x + (p.lastSeenVx || 0) * leadSec;
+                let goalZ = chaseTarget.z + (p.lastSeenVz || 0) * leadSec;
+                const tHouse = getHouseIndex(chaseTarget.x, chaseTarget.z);
+                const sHouse = getHouseIndex(p.x, p.z);
+                if (tHouse !== -1 && sHouse !== tHouse && houseZones[tHouse]) {
+                  const hz = houseZones[tHouse];
+                  const hcx = (hz.minX + hz.maxX) * 0.5, hcz = (hz.minZ + hz.maxZ) * 0.5;
+                  const hDoors = doors.filter(d => Math.hypot(d.x - hcx, d.z - hcz) < Math.max(hz.maxX - hz.minX, hz.maxZ - hz.minZ) * 0.85);
+                  if (hDoors.length) {
+                    const dPick = [...hDoors].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+                    if (!dPick.open && Math.hypot(dPick.x - p.x, dPick.z - p.z) < 9.5) {
+                      dPick.open = true;
+                      sendNetPacket("door_toggle", { id: dPick.id, open: true });
+                      playSfx("door_open");
+                    }
+                    goalX = dPick.x + (hcx - dPick.x) * 0.4;
+                    goalZ = dPick.z + (hcz - dPick.z) * 0.4;
+                  }
+                }
+                // Steer across bridges if river separates seeker from target
+                const crossesRiver = (riverZone.axis === "z" && ((p.x - riverZone.pos) * (goalX - riverZone.pos) < 0))
+                  || (riverZone.axis === "x" && ((p.z - riverZone.pos) * (goalZ - riverZone.pos) < 0));
+                const themeObj = THEMES[m.room && m.room.id] || THEMES[1];
+                if (crossesRiver && themeObj && themeObj.bridges && themeObj.bridges.length) {
+                  const br = [...themeObj.bridges].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+                  if (Math.hypot(br.x - p.x, br.z - p.z) > 3.5) {
+                    goalX = br.x; goalZ = br.z;
+                  }
+                }
+                p.botTarget = { x: goalX, z: goalZ, ttl: 14 };
+                p.botPatrol = null;
+                p.botAngle = Math.atan2(goalZ - p.z, goalX - p.x);
+                if (p.dashCd <= 0 && distToGoal > 3.4 && distToGoal < 17) {
+                  p.dashTimer = 0.22; p.dashCd = 2.2;
+                }
+                if (p.grounded && (distToGoal < 6.8 || Math.abs(chaseTarget.y - p.y) > 1.1) && Math.random() < 0.65) {
+                  p.vy = 21.5; p.grounded = false;
+                }
+              } else {
+                if (p.searchTimer > 0 && p.lastSeenX !== null && p.lastSeenZ !== null) {
+                  p.botAngle = Math.atan2(p.lastSeenZ - p.z, p.lastSeenX - p.x);
+                  if (Math.hypot(p.lastSeenX - p.x, p.lastSeenZ - p.z) < 2.2) {
+                    p.searchTimer = 0;
+                  }
+                } else {
+                  // Sweep toward nearest remaining uncaught hider's general sector
+                  const aliveHiders = m.players.filter(h => h.role === "hider" && !h.caught);
+                  if (aliveHiders.length && (!p.botPatrol || Math.hypot(p.botPatrol.x - p.x, p.botPatrol.z - p.z) < 3.5 || (p.botPatrol.ttl-- <= 0))) {
+                    const nearest = [...aliveHiders].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+                    const jitterX = (Math.random() - 0.5) * 10;
+                    const jitterZ = (Math.random() - 0.5) * 10;
+                    p.botPatrol = {
+                      x: Math.max(-WORLD.halfW + 4, Math.min(WORLD.halfW - 4, nearest.x + jitterX)),
+                      z: Math.max(-WORLD.halfD + 4, Math.min(WORLD.halfD - 4, nearest.z + jitterZ)),
+                      ttl: 12
+                    };
+                  }
+                  if (p.botPatrol) p.botAngle = Math.atan2(p.botPatrol.z - p.z, p.botPatrol.x - p.x);
+                }
+              }
+              // Open any closed door directly in seeker bot's path
+              for (const d of doors) {
+                if (!d.open && Math.hypot(d.x - p.x, d.z - p.z) < 6.2 && p.y < d.height) {
+                  d.open = true;
+                  sendNetPacket("door_toggle", { id: d.id, open: true });
+                  playSfx("door_open");
+                }
+              }
+            } else {
+              // Active escape AI: flee seeker, break line-of-sight behind houses/trees, use Veil & Dash
+              const seekerRef = m.players.find(pl => pl.role === "seeker" && !pl.caught);
+              const distToSeeker = seekerRef ? Math.hypot(seekerRef.x - p.x, seekerRef.z - p.z) : 999;
+              if (seekerRef && distToSeeker < 17) {
+                const awayAngle = Math.atan2(p.z - seekerRef.z, p.x - seekerRef.x);
+                // Pick best of 5 candidate escape angles (preferring cover & staying in bounds)
+                const candidates = [awayAngle, awayAngle + 0.55, awayAngle - 0.55, awayAngle + 1.1, awayAngle - 1.1];
+                let bestAngle = awayAngle, bestScore = -1e9;
+                for (const ang of candidates) {
+                  const tx = p.x + Math.cos(ang) * 7;
+                  const tz = p.z + Math.sin(ang) * 7;
+                  const inBounds = Math.abs(tx) < WORLD.halfW - 3 && Math.abs(tz) < WORLD.halfD - 3;
+                  const distGain = Math.hypot(tx - seekerRef.x, tz - seekerRef.z);
+                  const losPenalty = hasLineOfSight(seekerRef, { x: tx, y: p.y, z: tz }) ? -18 : 14;
+                  const score = distGain + losPenalty + (inBounds ? 0 : -40);
+                  if (score > bestScore) { bestScore = score; bestAngle = ang; }
+                }
+                p.botAngle = bestAngle;
+                if (p.skillCd <= 0 && distToSeeker < 12) {
+                  p.veilTimer = 5.0; p.skillCd = 9.0;
+                }
+                if (p.dashCd <= 0 && distToSeeker < 8.5) {
+                  p.dashTimer = 0.22; p.dashCd = 2.6;
+                }
+              } else {
+                if (!p.botEscapePt || Math.hypot(p.botEscapePt.x - p.x, p.z - p.botEscapePt.z) < 3.0 || (p.botEscapePt.ttl-- <= 0)) {
+                  const spots = [[-20,-12],[20,-12],[-20,12],[20,12],[0,-14],[0,14],[-26,0],[26,0]];
+                  const pick = spots[Math.floor(Math.random() * spots.length)];
+                  p.botEscapePt = { x: pick[0] + (Math.random() - 0.5) * 5, z: pick[1] + (Math.random() - 0.5) * 5, ttl: 14 };
+                }
+                p.botAngle = Math.atan2(p.botEscapePt.z - p.z, p.botEscapePt.x - p.x);
+              }
+              if (p.grounded && Math.random() < 0.35) { p.vy = 21.5; p.grounded = false; }
+            }
+          }
+          const botMoveMag = p.role === "seeker" ? 0.92 : 0.94;
+          ix = Math.cos(p.botAngle) * botMoveMag; iz = Math.sin(p.botAngle) * botMoveMag;
+        }
+        if (p.isBot && !p.caught) {
+          const moved = Math.hypot(p.x - (p._lastBotX ?? p.x), p.z - (p._lastBotZ ?? p.z));
+          p._stuckT = (p._stuckT || 0) + dt;
+          if (p._stuckT > 0.65) {
+            if (moved < 0.18) {
+              p.botAngle = (p.botAngle || 0) + 1.35 + Math.random() * 1.4;
+              p.botTarget = null;
+              p.botPatrol = null;
+              if (p.grounded) { p.vy = 21.5; p.grounded = false; }
+            }
+            p._lastBotX = p.x; p._lastBotZ = p.z; p._stuckT = 0;
+          }
         }
         const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.05) p.yaw = Math.atan2(ix, iz);
 
@@ -1667,16 +2473,25 @@
       const mesh = playerMeshes.get(p.id);
       if (mesh) {
         mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = p.yaw;
-        const inSeekerRange = !seeker || Math.hypot(p.x - seeker.x, p.z - seeker.z) <= SEEKER_VIEW_RANGE;
+        const distToSeeker = !seeker ? 0 : Math.hypot(p.x - seeker.x, p.z - seeker.z);
+        const inSeekerRange = distToSeeker <= SEEKER_VIEW_RANGE;
+        const inPulseRange = distToSeeker <= PULSE_WAVE_RANGE;
         const canSee = hasLineOfSight(seeker, p);
         const pulsing = Boolean(seeker && seeker.scanTimer > 0);
         let visible = true, opacity = 1;
         if (me && me.role === "seeker" && p.role === "hider" && !p.caught) {
-          if ((!inSeekerRange || !canSee) && !pulsing) visible = false;
-          else if (p.veilTimer > 0 && !pulsing) opacity = 0.18;
+          if (p.veilTimer > 0 && !(pulsing && inPulseRange)) visible = false;
+          else if (!inSeekerRange || !canSee) {
+            visible = Boolean(pulsing && inPulseRange);
+          }
         }
         if (p.id === clientId && p.role === "hider" && p.veilTimer > 0) opacity = 0.42;
-        if (p.caught) opacity = 0.35;
+        if (mesh.userData.caughtRing) mesh.userData.caughtRing.visible = !!p.caught;
+        if (mesh.userData.seekerAura) {
+          const pulse = 1 + 0.16 * Math.sin(state.time * 6);
+          mesh.userData.seekerAura.scale.set(pulse, pulse, 1);
+        }
+        if (p.caught) opacity = 0.32;
         mesh.visible = visible;
         mesh.userData.materials.forEach(mat => {
           mat.transparent = opacity < 0.99;
@@ -1684,12 +2499,19 @@
           if (mat.emissive) {
             const baseHex = (mat.userData && mat.userData.baseEmissive !== undefined) ? mat.userData.baseEmissive : 0x000000;
             const baseInt = (mat.userData && mat.userData.baseEmissiveIntensity !== undefined) ? mat.userData.baseEmissiveIntensity : 0;
-            if (p.role === "hider" && p.veilTimer > 0) { mat.emissive.setHex(0x38bdf8); mat.emissiveIntensity = 0.75; }
-            else if (pulsing && p.role === "hider" && !p.caught) { mat.emissive.setHex(0xfbbf24); mat.emissiveIntensity = 1.1; }
-            else { mat.emissive.setHex(baseHex); mat.emissiveIntensity = baseInt; }
+            if (p.caught) {
+              mat.emissive.setHex(0x881337);
+              mat.emissiveIntensity = 0.55;
+            } else if (p.id === clientId && p.role === "hider" && p.veilTimer > 0) {
+              mat.emissive.setHex(0x38bdf8);
+              mat.emissiveIntensity = 0.55;
+            } else {
+              mat.emissive.setHex(baseHex);
+              mat.emissiveIntensity = baseInt;
+            }
           }
         });
-        const showMarker = Boolean(pulsing && p.role === "hider" && !p.caught && me && me.role === "seeker");
+        const showMarker = Boolean(pulsing && inPulseRange && p.role === "hider" && !p.caught && me && me.role === "seeker");
         setRevealMarker(p.id, p, showMarker);
       }
     }
@@ -1700,10 +2522,15 @@
     const meFloor = me ? getFloorInfo(me).floorY : 0;
     const storey = meFloor < 0.6 ? 0 : Math.round(meFloor / 3.2);
     const floorLbl = storey <= 0 ? tStr("floor_ground") : (storey >= 3 ? tStr("floor_roof") : tStr("floor_level", { n: storey }));
-    document.getElementById("hud-alive").textContent = `${floorLbl} • ${uncaught.length}/${hiders.length} ${tStr("hidden_suffix")}`;
+    const caughtCount = hiders.length - uncaught.length;
+    document.getElementById("hud-alive").textContent = `${floorLbl} • ${uncaught.length} Safe / ${caughtCount} Caught`;
     if (me) {
       document.getElementById("dash-cd").textContent = me.dashCd > 0 ? me.dashCd.toFixed(1) + "s" : tStr("ready");
-      document.getElementById("skill-cd").textContent = me.skillCd > 0 ? me.skillCd.toFixed(1) + "s" : tStr("ready");
+      const skillReady = me.skillCd <= 0;
+      const skillBtn = document.getElementById("btn-skill");
+      document.getElementById("skill-cd").textContent = skillReady ? tStr("ready") : me.skillCd.toFixed(1) + "s";
+      skillBtn.classList.toggle("ready", skillReady);
+      skillBtn.classList.toggle("cooldown", !skillReady);
       const skillActive = (me.role === "hider" && me.veilTimer > 0) || (me.role === "seeker" && me.scanTimer > 0);
       document.getElementById("btn-skill").classList.toggle("skill-active", skillActive);
       if (pulseWaveTimer > 0 && seeker) {
@@ -1717,9 +2544,12 @@
       } else {
         pulseWaveRing.visible = false;
       }
-      const nearDoor = me.y < 2.8 && doors.some(d => Math.hypot(d.x - me.x, d.z - me.z) < 7.5 && me.y < d.height);
-      document.getElementById("btn-door").classList.toggle("ready", nearDoor);
-      document.getElementById("door-sub").textContent = nearDoor ? tStr("toggle") : (me.y >= 2.8 ? tStr("roof") : tStr("near"));
+      const nearInter = me.y < 2.8 ? pickBestInteractive(me, 4.6) : null;
+      const nearDoor = me.y < 2.8 && (Boolean(nearInter) || Boolean(pickBestDoor(me, 6.2)));
+      const doorBtn = document.getElementById("btn-door");
+      doorBtn.classList.toggle("ready", nearDoor);
+      doorBtn.classList.toggle("in-range", nearDoor);
+      document.getElementById("door-sub").textContent = nearInter ? nearInter.type.toUpperCase() : (nearDoor ? tStr("toggle") : (me.y >= 2.8 ? tStr("roof") : tStr("near")));
       document.getElementById("jump-sub").textContent = me.y > 6 ? tStr("tower") : (me.grounded ? tStr("roof") : tStr("air"));
     }
 
@@ -1735,19 +2565,91 @@
       sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
     }
     if (uncaught.length === 0) finishMatch("seeker", tStr("win_seeker"));
-    else if (m.timeLeft <= 0) finishMatch("hider", tStr("win_hider", { n: uncaught.length }));
+    else if (!m.unlimited && m.timeLeft <= 0) finishMatch("hider", tStr("win_hider", { n: uncaught.length }));
+  }
+
+  function renderResultBoard() {
+    const m = state.match; if (!m) return;
+    const choices = m.postGameChoices || {};
+    const labelMap = { replay: "✓ Replay", gate: "⇄ Back to Gate", lobby: "← Lobby" };
+    document.getElementById("result-board").innerHTML = m.players.map(p => {
+      const roleStatus = p.role === "seeker" ? tStr("hunter") : (p.caught ? tStr("found") : tStr("hidden"));
+      const ch = p.isBot ? "replay" : choices[p.id];
+      const chBadge = ch ? `<span style="color:#38bdf8;font-weight:700;margin-left:8px;">${labelMap[ch] || ch}</span>` : `<span style="color:#94a3b8;margin-left:8px;">Choosing...</span>`;
+      return `<div class="slot-row"><span>${p.name} (${tStr("role_" + p.role)})</span><span>${roleStatus} ${chBadge}</span></div>`;
+    }).join("");
+  }
+
+  function applyPostGameChoice(playerId, choice) {
+    const m = state.match; if (!m || !m.ended) return;
+    m.postGameChoices = m.postGameChoices || {};
+    m.postGameChoices[playerId] = choice;
+    renderResultBoard();
+
+    const humans = m.players.filter(p => !p.isBot);
+    const allReplay = humans.length > 0 && humans.every(p => m.postGameChoices[p.id] === "replay");
+    const allGate = humans.length > 0 && humans.every(p => m.postGameChoices[p.id] === "gate");
+    if (allReplay) {
+      const sortedHumanIds = humans.map(p => p.id).sort();
+      if (sortedHumanIds.length === 1 || sortedHumanIds[0] === clientId) {
+        resultOverlay.classList.add("hidden");
+        startMatch(m.room);
+      }
+    } else if (allGate) {
+      resultOverlay.classList.add("hidden");
+      showWaiting(m.room);
+    }
+  }
+
+  function submitPostGameChoice(choice) {
+    const m = state.match;
+    if (!m || !m.ended) {
+      if (choice === "lobby") leaveRoom();
+      return;
+    }
+    if (choice === "lobby") {
+      sendNetPacket("post_game_choice", { roomId: m.room.id, playerId: clientId, choice: "lobby" });
+      leaveRoom();
+      return;
+    }
+    applyPostGameChoice(clientId, choice);
+    sendNetPacket("post_game_choice", { roomId: m.room.id, playerId: clientId, choice });
+    const note = document.getElementById("result-sync-note");
+    if (note) {
+      note.textContent = choice === "replay" ? tStr("waiting_replay") : tStr("waiting_gate");
+    }
+    playSfx("click");
   }
 
   function finishMatch(winner, summary) {
     const m = state.match; if (!m || m.ended) return; m.ended = true; stopBgm(); const me = getMe();
+    m.postGameChoices = {};
     document.getElementById("result-title").textContent = me && me.role === winner ? tStr("victory") : tStr("match_complete");
     document.getElementById("result-summary").textContent = summary;
-    document.getElementById("result-board").innerHTML = m.players.map(p => `<div class="slot-row"><span>${p.name} (${tStr("role_" + p.role)})</span><span>${p.role === "seeker" ? tStr("hunter") : (p.caught ? tStr("found") : tStr("hidden"))}</span></div>`).join("");
+    const note = document.getElementById("result-sync-note");
+    if (note) note.textContent = tStr("result_sync_note");
+    renderResultBoard();
     resultOverlay.classList.remove("hidden");
   }
 
   let lastTs = performance.now();
   function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
 
-  applyLanguage(); syncRoleButtons(); renderLobby(); checkOrientation(); initOnlineRelays(); window.dispatchEvent(new Event("resize")); requestAnimationFrame(loop);
+  if (nameInput) {
+    nameInput.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      inputFocusGuardUntil = Date.now() + 1200;
+      closeCustomDropdown();
+    }, { passive: true });
+    nameInput.addEventListener("focus", () => {
+      inputFocusGuardUntil = Date.now() + 1200;
+    });
+    nameInput.addEventListener("blur", () => {
+      inputFocusGuardUntil = 0;
+    });
+  }
+  applyLanguage(); syncRoleButtons(); renderLobby(); checkOrientation(); initOnlineRelays();
+  // Defer initial mountThemedSelect refresh slightly so lobby cards are painted on first launch
+  setTimeout(() => { if (state.screen === "lobby" && !openDdMenu) renderLobby(); }, 80);
+  window.dispatchEvent(new Event("resize")); requestAnimationFrame(loop);
 })();
