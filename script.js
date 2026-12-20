@@ -251,6 +251,7 @@
       const departed = state.match.players.filter(p => !p.isBot && !presentIds.has(p.id)).map(p => p.id);
       departed.forEach(pid => removePlayerFromMatch(pid, "presence_sync"));
     }
+    ensureUniquePlayerNames(entries);
     syncRoleButtons();
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
@@ -1474,6 +1475,7 @@
     selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
   }
   function renderLobby() {
+    if (state.currentRoomId) { const r = state.rooms.find(x => x.id === state.currentRoomId); if (r && Array.isArray(r.players)) ensureUniquePlayerNames(r.players); }
     if (openDdMenu) return;
     const _act = document.activeElement;
     if (_act && (_act.id === "player-name" || _act.id === "room-id-input")) return;
@@ -1707,6 +1709,40 @@
     }).join("");
   }
 
+  function normalizeDisplayName(rawName, fallback = "Wanderer") {
+    const cleaned = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, 18);
+    return cleaned || fallback;
+  }
+
+  function ensureUniquePlayerNames(players) {
+    if (!Array.isArray(players)) return players;
+    const used = new Map(); // lowerCaseKey -> count
+    const sorted = [...players].sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
+    const nameById = new Map();
+    for (const p of sorted) {
+      if (!p) continue;
+      const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
+      const key = base.toLowerCase();
+      let candidate = base;
+      let candidateKey = key;
+      if (used.has(candidateKey)) {
+        let n = (used.get(key) || 1) + 1;
+        while (used.has((base + " #" + n).toLowerCase())) n++;
+        candidate = `${base} #${n}`;
+        candidateKey = candidate.toLowerCase();
+        used.set(key, n);
+      }
+      used.set(candidateKey, 1);
+      nameById.set(p.id, candidate);
+    }
+    for (const p of players) {
+      if (p && nameById.has(p.id)) {
+        p.name = nameById.get(p.id);
+      }
+    }
+    return players;
+  }
+
   function enforceSingleSeeker(m, preferredId = null) {
     if (!m || !Array.isArray(m.players) || !m.players.length) return false;
     const seekers = m.players.filter(p => p.role === "seeker");
@@ -1824,6 +1860,7 @@
       seenIds.add(pl.id);
       deduped.push(pl);
     }
+    ensureUniquePlayerNames(deduped);
     const roled = resolveRoles(deduped, forcedSeekerId);
     const seekerObj = roled.find(p => p.role === "seeker");
     const spawnPool = [
@@ -2500,8 +2537,11 @@
 
   function updateMatch(dt) {
     const mSeeker = state.match;
-    if (mSeeker && enforceSingleSeeker(mSeeker, mSeeker.seekerId)) {
-      rebuildPlayerMeshes();
+    if (mSeeker) {
+      ensureUniquePlayerNames(mSeeker.players);
+      if (enforceSingleSeeker(mSeeker, mSeeker.seekerId)) {
+        rebuildPlayerMeshes();
+      }
     }
     const m = state.match; if (!m || m.ended) return;
     updateDoors(dt);
