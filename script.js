@@ -302,8 +302,13 @@
           rebuildPlayerMeshes();
         }
         if (target && target.id !== clientId) {
-          if (ps.role === "seeker" && state.match.seekerId && state.match.seekerId !== target.id) {
-            ps = { ...ps, role: "hider" };
+          const m = state.match;
+          if (ps.role === "seeker") {
+            if (!m.seekerId) {
+              m.seekerId = target.id;
+            } else if (m.seekerId !== target.id) {
+              ps = { ...ps, role: "hider" };
+            }
           }
           const dtNet = Math.max(0.016, (Date.now() - (target._lastPktTs || Date.now())) / 1000);
           if (target._lastPktTs) {
@@ -332,7 +337,8 @@
         const m = state.match;
         const humans = m.players.filter(p => !p.isBot).map(p => p.id).sort();
         const hostId = humans[0];
-        if (hostId && hostId !== clientId) {
+        const senderIsEarlierHuman = !hostId || (pkt.sender && pkt.sender < clientId && (!hostId || pkt.sender <= hostId));
+        if ((hostId && hostId !== clientId && pkt.sender === hostId) || (!hostId && senderIsEarlierHuman)) {
           let rebuilt = false;
           for (const bs of pkt.payload.bots) {
             if (!bs || !bs.id) continue;
@@ -348,15 +354,19 @@
               m.players.push(bot);
               rebuilt = true;
             }
-            const dtNet = Math.max(0.016, (Date.now() - (bot._lastPktTs || Date.now())) / 1000);
-            if (bot._lastPktTs) {
-              bot.vx = Math.max(-18, Math.min(18, (bs.x - (bot.tx ?? bs.x)) / dtNet));
-              bot.vz = Math.max(-18, Math.min(18, (bs.z - (bot.tz ?? bs.z)) / dtNet));
+            const nowMs = Date.now();
+            const dtNet = Math.max(0.016, (nowMs - (bot._lastPktTs || nowMs)) / 1000);
+            if (bot._lastPktTs && bot._prevBsX !== undefined) {
+              bot.vx = Math.max(-16, Math.min(16, (bs.x - bot._prevBsX) / dtNet));
+              bot.vz = Math.max(-16, Math.min(16, (bs.z - bot._prevBsZ) / dtNet));
             }
-            bot._lastPktTs = Date.now();
-            bot.tx = bs.x; bot.ty = bs.y; bot.tz = bs.z; bot.tyaw = bs.yaw || 0;
-            if (bot._netInit === undefined) {
-              bot.x = bs.x; bot.y = bs.y; bot.z = bs.z; bot.yaw = bs.yaw || 0;
+            bot._prevBsX = bs.x;
+            bot._prevBsZ = bs.z;
+            bot._lastPktTs = nowMs;
+            bot._lastBotSyncMs = nowMs;
+            bot.tx = bs.x; bot.ty = bs.y ?? 0; bot.tz = bs.z; bot.tyaw = bs.yaw || 0;
+            if (!bot._netInit) {
+              bot.x = bs.x; bot.y = bs.y ?? 0; bot.z = bs.z; bot.yaw = bs.yaw || 0;
               bot._netInit = true;
             }
             bot.role = bs.role || bot.role;
@@ -365,10 +375,7 @@
             bot.scanTimer = bs.scanTimer || 0;
           }
           // Enforce single seeker after bot sync
-          const seekers = m.players.filter(p => p.role === "seeker");
-          if (seekers.length > 1) {
-            const keepId = m.seekerId || seekers[0].id;
-            m.players.forEach(p => { if (p.role === "seeker" && p.id !== keepId) p.role = "hider"; });
+          if (enforceSingleSeeker(m, m.seekerId)) {
             rebuilt = true;
           }
           if (rebuilt) rebuildPlayerMeshes();
@@ -1700,6 +1707,25 @@
     }).join("");
   }
 
+  function enforceSingleSeeker(m, preferredId = null) {
+    if (!m || !Array.isArray(m.players) || !m.players.length) return false;
+    const seekers = m.players.filter(p => p.role === "seeker");
+    let chosenId = preferredId || m.seekerId;
+    if (!chosenId || !m.players.some(p => p.id === chosenId)) {
+      chosenId = seekers.length ? seekers[0].id : m.players[0].id;
+    }
+    m.seekerId = chosenId;
+    let changed = false;
+    for (const p of m.players) {
+      const wantRole = (p.id === chosenId) ? "seeker" : "hider";
+      if (p.role !== wantRole) {
+        p.role = wantRole;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   function resolveRoles(players, forcedSeekerId = null) {
     if (!players.length) return [];
     let seekerIdx = -1;
@@ -1839,6 +1865,8 @@
         lastSeenX: null, lastSeenZ: null, searchTimer: 0
       };
     });
+    const canonicalSeekerId = forcedSeekerId || (seekerObj ? seekerObj.id : (players[0] && players[0].id)) || null;
+    for (const pl of players) { pl.role = (pl.id === canonicalSeekerId) ? "seeker" : "hider"; }
     const durationSec = (syncMeta && typeof syncMeta.durationSec === "number")
       ? syncMeta.durationSec
       : ((typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION);
@@ -2471,6 +2499,10 @@
   }
 
   function updateMatch(dt) {
+    const mSeeker = state.match;
+    if (mSeeker && enforceSingleSeeker(mSeeker, mSeeker.seekerId)) {
+      rebuildPlayerMeshes();
+    }
     const m = state.match; if (!m || m.ended) return;
     updateDoors(dt);
     for (const it of interactives) {
@@ -2500,24 +2532,26 @@
     for (const p of m.players) {
       p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
       const activeHumans = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
-      const isBotHost = activeHumans[0] === clientId;
-      const isRemoteSynced = (p.id !== clientId) && (!p.isBot || !isBotHost);
+      const isBotHost = activeHumans.length <= 1 || activeHumans[0] === clientId;
+      const botSyncFresh = p.isBot && (Date.now() - (p._lastBotSyncMs || 0) < 1800);
+      const isRemoteSynced = (p.id !== clientId) && (!p.isBot || (!isBotHost && botSyncFresh));
       if (isRemoteSynced) {
-        const vx = p.vx || 0, vz = p.vz || 0;
-        const predX = (p.tx ?? p.x) + vx * Math.min(dt, 0.08);
-        const predZ = (p.tz ?? p.z) + vz * Math.min(dt, 0.08);
-        const lerpRate = Math.min(1, dt * 22);
-        const distJump = Math.hypot((p.tx ?? p.x) - p.x, (p.tz ?? p.z) - p.z);
-        if (distJump > 12) {
-          p.x = p.tx; p.y = p.ty ?? p.y; p.z = p.tz; p.yaw = p.tyaw ?? p.yaw;
+        const targetX = p.tx ?? p.x;
+        const targetY = p.ty ?? p.y;
+        const targetZ = p.tz ?? p.z;
+        const lerpRate = Math.min(1, dt * 14);
+        const distJump = Math.hypot(targetX - p.x, targetZ - p.z);
+        if (distJump > 14 || !p._netInit) {
+          p.x = targetX; p.y = targetY; p.z = targetZ; p.yaw = p.tyaw ?? p.yaw;
+          p._netInit = true;
         } else {
-          p.x += (predX - p.x) * lerpRate;
-          p.y += ((p.ty ?? p.y) - p.y) * Math.min(1, dt * 18);
-          p.z += (predZ - p.z) * lerpRate;
+          p.x += (targetX - p.x) * lerpRate;
+          p.y += (targetY - p.y) * Math.min(1, dt * 14);
+          p.z += (targetZ - p.z) * lerpRate;
           let dyaw = (p.tyaw ?? p.yaw) - p.yaw;
           while (dyaw > Math.PI) dyaw -= Math.PI * 2;
           while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-          p.yaw += dyaw * Math.min(1, dt * 18);
+          p.yaw += dyaw * Math.min(1, dt * 14);
         }
       } else {
         let ix = 0, iz = 0;
@@ -2809,12 +2843,12 @@
       sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
     }
     const humansForHost = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
-    if (humansForHost[0] === clientId && (!m._lastBotNet || state.time - m._lastBotNet > 0.06)) {
+    if (humansForHost.length > 0 && humansForHost[0] === clientId && (!m._lastBotNet || state.time - m._lastBotNet > 0.05)) {
       const botList = m.players.filter(pl => pl.isBot);
       if (botList.length) {
         m._lastBotNet = state.time;
         sendNetPacket("bot_states", {
-          roomId: m.room.id,
+          roomId: m.room ? m.room.id : state.currentRoomId,
           bots: botList.map(b => ({
             id: b.id, name: b.name, role: b.role,
             x: b.x, y: b.y, z: b.z, yaw: b.yaw,
