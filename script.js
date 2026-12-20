@@ -613,6 +613,31 @@
   };
 
   let audioCtx = null;
+  function ensureAudioCtx() {
+    try {
+      if (window.__aetherAudioCtx && !audioCtx) audioCtx = window.__aetherAudioCtx;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+        window.__aetherAudioCtx = audioCtx;
+      }
+      if (audioCtx.state === "suspended" || audioCtx.state === "interrupted") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+  ["pointerdown", "touchstart", "keydown"].forEach(ev => {
+    document.addEventListener(ev, () => {
+      const ctx = ensureAudioCtx();
+      if (ctx && state.bgmOn && state.screen === "game" && state.match && !state.match.ended && !bgmTimer) {
+        startBgm(state.match.room.id);
+      }
+    }, { passive: true });
+  });
   let bgmTimer = null;
   let bgmStep = 0;
   let bgmMaster = null;
@@ -628,8 +653,9 @@
     stopBgm();
     if (!state.bgmOn) return;
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      audioCtx = ensureAudioCtx();
+      if (!audioCtx) return;
+      if (bgmMaster && bgmMaster.context !== audioCtx) bgmMaster = null;
       if (!bgmMaster) {
         bgmMaster = audioCtx.createGain();
         bgmMaster.gain.value = 0.055;
@@ -667,7 +693,7 @@
   function playSfx(kind) {
     if (!state.sfxOn) return;
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      audioCtx = ensureAudioCtx(); if (!audioCtx) return;
       const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
       osc.connect(gain); gain.connect(audioCtx.destination);
       if (kind === "door_open") { osc.type = "triangle"; osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(620, now + 0.16); gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18); osc.start(now); osc.stop(now + 0.19); }
@@ -1863,9 +1889,32 @@
 
   function bindActionButton(id, fn) {
     const btn = document.getElementById(id);
-    btn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); btn.classList.add("pressed"); fn(); });
-    const release = () => btn.classList.remove("pressed");
-    btn.addEventListener("pointerup", release); btn.addEventListener("pointercancel", release); btn.addEventListener("pointerleave", release);
+    let touchHandled = false;
+    btn.addEventListener("touchstart", e => {
+      touchHandled = true;
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.add("pressed");
+      fn();
+    }, { passive: false });
+    const releaseTouch = e => {
+      e.stopPropagation();
+      btn.classList.remove("pressed");
+      setTimeout(() => { touchHandled = false; }, 120);
+    };
+    btn.addEventListener("touchend", releaseTouch, { passive: true });
+    btn.addEventListener("touchcancel", releaseTouch, { passive: true });
+    btn.addEventListener("pointerdown", e => {
+      if (touchHandled || e.pointerType === "touch") return;
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.add("pressed");
+      fn();
+    });
+    const releasePtr = () => { if (!touchHandled) btn.classList.remove("pressed"); };
+    btn.addEventListener("pointerup", releasePtr);
+    btn.addEventListener("pointercancel", releasePtr);
+    btn.addEventListener("pointerleave", releasePtr);
   }
   bindActionButton("btn-door", triggerDoor); bindActionButton("btn-jump", triggerJump); bindActionButton("btn-dash", triggerDash); bindActionButton("btn-skill", triggerSkill);
 
@@ -1939,8 +1988,9 @@
   
   let touchLocked = false;
   function preventSwipeGuard(e) {
+    if (e.target && e.target.closest && e.target.closest("#joystick-zone, .joystick-zone, .joystick-base, .joystick-knob")) return;
     if (!touchLocked) return;
-    if (e.target && e.target.closest && e.target.closest("button, select, input, #joystick-zone")) return;
+    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok")) return;
     e.preventDefault();
   }
   document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
@@ -2014,12 +2064,111 @@
   bindHudTap(document.getElementById("btn-hud-sfx"), toggleSfx);
   syncAudioButtons();
 
-  const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 70;
-  joyZone.addEventListener("pointerdown", e => { if (e.target.closest(".hud-top, .hud-btn, button")) return; e.preventDefault(); try { joyZone.setPointerCapture(e.pointerId); } catch (_) {} state.joy.active = true; state.joy.pointerId = e.pointerId; updateJoy(e); });
-  joyZone.addEventListener("pointermove", e => { if (state.joy.active && e.pointerId === state.joy.pointerId) updateJoy(e); });
-  const endJoy = e => { if (e.pointerId === state.joy.pointerId) { state.joy.active = false; state.joy.dx = 0; state.joy.dy = 0; joyKnob.style.transform = "translate(0px,0px)"; } };
-  joyZone.addEventListener("pointerup", endJoy); joyZone.addEventListener("pointercancel", endJoy);
-  function updateJoy(e) { const r = joyZone.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const dist = Math.hypot(dx, dy); const clamped = Math.min(dist, JOY_MAX); const nx = dist > 0.001 ? dx / dist : 0; const ny = dist > 0.001 ? dy / dist : 0; joyKnob.style.transform = `translate(${nx * clamped}px,${ny * clamped}px)`; const mag = clamped / JOY_MAX; const dz = 0.14; const scaled = mag < dz ? 0 : Math.pow((mag - dz) / (1 - dz), 1.15); state.joy.dx = nx * scaled; state.joy.dy = ny * scaled; }
+    const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 70;
+  let joyCenter = null;
+  let joyMode = null; // "touch" | "pointer" | null
+  let joyTouchId = null;
+
+  function captureJoyCenter() {
+    const r = joyZone.getBoundingClientRect();
+    joyCenter = { cx: r.left + r.width * 0.5, cy: r.top + r.height * 0.5 };
+  }
+
+  function applyJoyVector(clientX, clientY) {
+    if (!joyCenter) captureJoyCenter();
+    const dx = clientX - joyCenter.cx;
+    const dy = clientY - joyCenter.cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, JOY_MAX);
+    const nx = dist > 0.001 ? dx / dist : 0;
+    const ny = dist > 0.001 ? dy / dist : 0;
+    joyKnob.style.transition = "none";
+    joyKnob.style.transform = `translate(${nx * clamped}px,${ny * clamped}px)`;
+    const mag = clamped / JOY_MAX;
+    const dz = 0.08;
+    const scaled = mag < dz ? 0 : Math.pow((mag - dz) / (1 - dz), 1.05);
+    state.joy.dx = nx * scaled;
+    state.joy.dy = ny * scaled;
+  }
+
+  function releaseJoy() {
+    state.joy.active = false;
+    state.joy.pointerId = null;
+    state.joy.dx = 0;
+    state.joy.dy = 0;
+    joyMode = null;
+    joyTouchId = null;
+    joyCenter = null;
+    joyKnob.style.transition = "transform 85ms ease-out";
+    joyKnob.style.transform = "translate(0px,0px)";
+  }
+
+  // Primary iOS/iPadOS multi-touch path (tracked strictly by touch.identifier)
+  joyZone.addEventListener("touchstart", e => {
+    if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+    if (state.joy.active && joyMode === "touch") return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    e.preventDefault();
+    joyMode = "touch";
+    joyTouchId = t.identifier;
+    state.joy.active = true;
+    state.joy.pointerId = t.identifier;
+    captureJoyCenter();
+    applyJoyVector(t.clientX, t.clientY);
+  }, { passive: false });
+
+  document.addEventListener("touchmove", e => {
+    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+    const touches = e.touches || [];
+    for (let i = 0; i < touches.length; i++) {
+      if (touches[i].identifier === joyTouchId) {
+        e.preventDefault();
+        applyJoyVector(touches[i].clientX, touches[i].clientY);
+        return;
+      }
+    }
+  }, { passive: false });
+
+  const onTouchEndGlobal = e => {
+    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+    const touches = e.touches || [];
+    for (let i = 0; i < touches.length; i++) {
+      if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
+    }
+    releaseJoy();
+  };
+  document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
+  document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
+
+  // Pointer fallback for non-touch / desktop browsers only
+  const supportsTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+  if (!supportsTouchEvents) {
+    joyZone.addEventListener("pointerdown", e => {
+      if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+      e.preventDefault();
+      try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
+      joyMode = "pointer";
+      state.joy.active = true;
+      state.joy.pointerId = e.pointerId;
+      captureJoyCenter();
+      applyJoyVector(e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener("pointermove", e => {
+      if (state.joy.active && joyMode === "pointer" && e.pointerId === state.joy.pointerId) {
+        applyJoyVector(e.clientX, e.clientY);
+      }
+    });
+    const endPtr = e => {
+      if (state.joy.active && joyMode === "pointer" && e.pointerId === state.joy.pointerId) {
+        releaseJoy();
+      }
+    };
+    window.addEventListener("pointerup", endPtr);
+    window.addEventListener("pointercancel", endPtr);
+  }
+
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseJoy(); });
 
   function spawnAccentRing(x, y, z, colorHex = 0x38bdf8, maxScale = 6.0, duration = 0.6) {
     const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false });
