@@ -863,3 +863,75 @@ html, body, #app {
     top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
   }
 }
+
+
+/* === v46-v3: Solid top bar in iOS PWA + zero gradual fade === */
+html, body, #app, #lobby-screen, #game-screen {
+  background: #0b0f14 !important;
+}
+.lobby-mist {
+  background: radial-gradient(circle at 50% 35%, rgba(255,255,255,0.04), rgba(11,15,20,0.72)) !important;
+}
+@media (display-mode: standalone) {
+  .lobby-top {
+    background: #0b0f14 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+  }
+  .hud-top .hud-frame,
+  .hud-top .hud-clock,
+  .hud-top .hud-actions {
+    background: rgba(11, 15, 20, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .hud-top {
+    top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
+  }
+}
+
+
+/* === v46-v4: Analog grip stability + iOS time/battery bar clearance === */
+.joystick-zone,
+.joystick-zone *,
+#joystick-zone,
+#joystick-zone * {
+  touch-action: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+/* Solid top bar / scrim so iOS time & battery glyphs never blur into the game HUD */
+.lobby-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 14px) !important;
+  background: linear-gradient(180deg, rgba(8, 12, 20, 0.96) 0%, rgba(8, 12, 20, 0.86) 100%) !important;
+}
+.hud-top {
+  top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+}
+.hud-top::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 12px);
+  background: #080c14;
+  z-index: -1;
+  pointer-events: none;
+}
+@media (display-mode: standalone) {
+  .lobby-top {
+    padding-top: max(env(safe-area-inset-top, 0px), 28px) !important;
+    background: #080c14 !important;
+  }
+  .hud-top {
+    top: max(env(safe-area-inset-top, 0px), 26px) !important;
+  }
+  .hud-top::before {
+    height: max(env(safe-area-inset-top, 0px), 26px);
+    background: #080c14;
+  }
+}
