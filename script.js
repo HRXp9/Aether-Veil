@@ -248,7 +248,10 @@
     if (state.match && state.currentRoomId) {
       const presentIds = new Set(entries.map(e => e.id));
       presentIds.add(clientId);
-      const departed = state.match.players.filter(p => !p.isBot && !presentIds.has(p.id)).map(p => p.id);
+      const nowMsSync = Date.now();
+      const departed = state.match.players
+        .filter(p => !p.isBot && !presentIds.has(p.id) && (!p._lastPktTs || nowMsSync - p._lastPktTs > 8000))
+        .map(p => p.id);
       departed.forEach(pid => removePlayerFromMatch(pid, "presence_sync"));
     }
     ensureUniquePlayerNames(entries);
@@ -295,18 +298,25 @@
           startMatch(room, { players, seekerId, spawns, durationSec, endsAt });
         }
       } else if (pkt.kind === "player_state" && state.match && pkt.payload) {
-        const ps = pkt.payload;
-        let target = state.match.players.find(p => p.id === ps.id);
+        let ps = pkt.payload;
+        const mCur = state.match;
+        const curRoomId = (mCur.room && mCur.room.id) || state.currentRoomId;
+        if (ps.roomId && curRoomId && ps.roomId !== curRoomId) return;
+        const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(mCur.room && mCur.room.maxPlayers) || MAX_PLAYERS));
+        let target = mCur.players.find(p => p.id === ps.id);
         if (!target && ps.id) {
+          if (mCur.players.length >= matchCap) return;
           target = {
             id: ps.id, name: ps.name || "Ally", isBot: false, role: ps.role || "hider",
             x: ps.x, y: ps.y, z: ps.z, tx: ps.x, ty: ps.y, tz: ps.z, tyaw: ps.yaw || 0,
             vy: 0, grounded: true, yaw: ps.yaw || 0, caught: !!ps.caught,
-            dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: ps.veilTimer || 0, scanTimer: 0, botTimer: 0, botAngle: 0
+            dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: ps.veilTimer || 0, scanTimer: 0, botTimer: 0, botAngle: 0,
+            _lastPktTs: Date.now()
           };
-          state.match.players.push(target);
+          mCur.players.push(target);
           rebuildPlayerMeshes();
         }
+        if (target) target._lastPktTs = Date.now();
         if (target && target.id !== clientId) {
           const m = state.match;
           if (ps.role === "seeker") {
@@ -341,6 +351,9 @@
         if (pid && pid !== clientId) removePlayerFromMatch(pid, "broadcast_leave");
       } else if (pkt.kind === "bot_states" && state.match && pkt.payload && Array.isArray(pkt.payload.bots)) {
         const m = state.match;
+        const curRoomId = (m.room && m.room.id) || state.currentRoomId;
+        if (pkt.payload.roomId && curRoomId && pkt.payload.roomId !== curRoomId) return;
+        const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(m.room && m.room.maxPlayers) || MAX_PLAYERS));
         const humans = m.players.filter(p => !p.isBot).map(p => p.id).sort();
         const hostId = humans[0];
         const senderIsEarlierHuman = !hostId || (pkt.sender && pkt.sender < clientId && (!hostId || pkt.sender <= hostId));
@@ -350,6 +363,7 @@
             if (!bs || !bs.id) continue;
             let bot = m.players.find(p => p.id === bs.id);
             if (!bot) {
+              if (m.players.length >= matchCap) continue;
               bot = {
                 id: bs.id, name: bs.name || "Spirit", isBot: true, role: bs.role || "hider",
                 x: bs.x, y: bs.y, z: bs.z, tx: bs.x, ty: bs.y, tz: bs.z, tyaw: bs.yaw || 0,
@@ -2057,7 +2071,7 @@
         playSfx("skill");
         showBanner(tStr("crate_used"), 1700);
       }
-      sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+      sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
       return;
     }
     const target = pickBestDoor(me, 6.2);
@@ -2075,7 +2089,7 @@
     if (me.role === "hider") { me.veilTimer = 5.0; me.skillCd = 9.0; showBanner(tStr("veil_active"), 1800); }
     else { me.scanTimer = 4.5; me.skillCd = 10.0; pulseWaveTimer = 1.35; showBanner(tStr("pulse_active"), 1800); }
     me._lastNet = 0;
-    sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+    sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
     playSfx("skill");
   }
 
@@ -2914,7 +2928,7 @@
     }
     if (me && !me.isBot && (!me._lastNet || state.time - me._lastNet > 0.04)) {
       me._lastNet = state.time;
-      sendNetPacket("player_state", { id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+      sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
     }
     const humansForHost = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
     if (humansForHost.length > 0 && humansForHost[0] === clientId && (!m._lastBotNet || state.time - m._lastBotNet > 0.05)) {
@@ -2931,7 +2945,10 @@
         });
       }
     }
-    if (uncaught.length === 0) finishMatch("seeker", tStr("win_seeker"));
+    const hidersList = m.players.filter(p => p.role === "hider");
+    if (hidersList.length > 0 && uncaught.length === 0 && (state.time - (m.startedAt || 0) > 1.5)) {
+      finishMatch("seeker", tStr("win_seeker"));
+    }
     else if (!m.unlimited && m.timeLeft <= 0) finishMatch("hider", tStr("win_hider", { n: uncaught.length }));
   }
 
