@@ -1,5 +1,5 @@
 (() => {
-  const MAX_PLAYERS = 4;
+  const MAX_PLAYERS = 8;
   const MATCH_DURATION = 150;
   const SEEKER_VIEW_RANGE = 13.5;
   const PULSE_WAVE_RANGE = 35.5;
@@ -233,11 +233,18 @@
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
       const bots = r.players.filter(p => p.isBot);
       const nowTs = Date.now();
-      const humans = entries
+      const humanMap = new Map();
+      entries
         .filter(e => e.roomId === r.id && (e.id === clientId || !e.ts || nowTs - e.ts < 30000))
+        .forEach(e => {
+          const prev = humanMap.get(e.id);
+          if (!prev || (e.ts || 0) >= (prev.ts || 0)) humanMap.set(e.id, e);
+        });
+      const humans = Array.from(humanMap.values())
         .sort((a, b) => String(a.id).localeCompare(String(b.id)))
-        .slice(0, Math.max(0, cap - bots.length));
-      r.players = humans.concat(bots).slice(0, cap);
+        .slice(0, cap);
+      const botSlots = Math.max(0, cap - humans.length);
+      r.players = humans.concat(bots.slice(0, botSlots)).slice(0, cap);
       if (!r.hostId && humans.length) r.hostId = humans[0].id;
       const otherSeeker = humans.find(h => h.preferredRole === "seeker" && h.id !== clientId);
       r.seekerTakenBy = otherSeeker ? otherSeeker.id : (r.seekerTakenBy === clientId ? clientId : null);
@@ -305,7 +312,17 @@
         const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(mCur.room && mCur.room.maxPlayers) || MAX_PLAYERS));
         let target = mCur.players.find(p => p.id === ps.id);
         if (!target && ps.id) {
-          if (mCur.players.length >= matchCap) return;
+          if (mCur.players.length >= matchCap) {
+            const botIdx = mCur.players.findIndex(p => p.isBot);
+            if (botIdx !== -1) {
+              const evicted = mCur.players[botIdx];
+              mCur.players.splice(botIdx, 1);
+              const bMesh = playerMeshes.get(evicted.id);
+              if (bMesh) { scene.remove(bMesh); playerMeshes.delete(evicted.id); }
+            } else {
+              return;
+            }
+          }
           target = {
             id: ps.id, name: ps.name || "Ally", isBot: false, role: ps.role || "hider",
             x: ps.x, y: ps.y, z: ps.z, tx: ps.x, ty: ps.y, tz: ps.z, tyaw: ps.yaw || 0,
@@ -1899,7 +1916,9 @@
       ? syncMeta.players
       : [...room.players].sort((a, b) => String(a.id).localeCompare(String(b.id)));
     const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
-    room.players = roster.slice(0, matchCap);
+    const smHumans = roster.filter(p => p && !p.isBot).slice(0, matchCap);
+    const smBots = roster.filter(p => p && p.isBot).slice(0, Math.max(0, matchCap - smHumans.length));
+    room.players = smHumans.concat(smBots).slice(0, matchCap);
     const forcedSeekerId = syncMeta && syncMeta.seekerId ? syncMeta.seekerId : null;
     const deduped = [];
     const seenIds = new Set();
