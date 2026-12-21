@@ -1407,9 +1407,6 @@
     const claimedByOther = getClaimedSeekerId();
     if (claimedByOther && state.preferredRole === "seeker") {
       state.preferredRole = "auto";
-      try { trackPresenceState(); } catch (_) {}
-      try { broadcastRooms(); } catch (_) {}
-      showBanner("Seeker slot already taken — switched to Auto", 1600);
     }
     document.querySelectorAll(".role-pill").forEach(btn => {
       const isSeekerBtn = btn.dataset.role === "seeker";
@@ -1757,42 +1754,22 @@
     return cleaned || fallback;
   }
 
-  let __lastTrackedName = null;
   function ensureUniquePlayerNames(players) {
     if (!Array.isArray(players) || !players.length) return players;
-    const used = new Map();
-    const sorted = [...players].sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")));
-    const nameById = new Map();
-    for (const p of sorted) {
+    const counts = new Map();
+    for (const p of players) {
       if (!p) continue;
       const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
       const key = base.toLowerCase();
-      let candidate = base;
-      if (used.has(key)) {
-        const tag = String(p.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-3).toUpperCase() || "2";
-        let n = 2;
-        candidate = `${base.slice(0, 13)} #${tag}`;
-        while (used.has(candidate.toLowerCase())) {
-          candidate = `${base.slice(0, 12)} #${tag}${n++}`;
-        }
-      }
-      used.set(candidate.toLowerCase(), true);
-      nameById.set(p.id, candidate);
+      counts.set(key, (counts.get(key) || 0) + 1);
     }
     for (const p of players) {
-      if (p && nameById.has(p.id)) {
-        p.name = nameById.get(p.id);
-      }
-    }
-    const myAssigned = nameById.get(clientId);
-    if (myAssigned && state.playerName !== myAssigned) {
-      state.playerName = myAssigned;
-      if (nameInput && document.activeElement !== nameInput) {
-        nameInput.value = myAssigned;
-      }
-      if (__lastTrackedName !== myAssigned && roomChannel && supaOnline) {
-        __lastTrackedName = myAssigned;
-        try { trackPresenceState(); } catch (_) {}
+      if (!p) continue;
+      const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
+      const key = base.toLowerCase();
+      if ((counts.get(key) || 0) > 1 && !/ #[A-Z0-9]{2,4}$/.test(base)) {
+        const tag = String(p.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-3).toUpperCase() || "1";
+        p.name = `${base.slice(0, 13)} #${tag}`;
       }
     }
     return players;
@@ -1897,15 +1874,7 @@
           startMatch(r);
         } else {
           if (subEl) subEl.textContent = "Syncing with host...";
-          setTimeout(() => {
-            if (state.currentRoomId === r.id && (!state.match || state.match.ended)) {
-              const curR = state.rooms.find(x => x.id === r.id) || r;
-              const curHumans = curR.players.filter(p => !p.isBot).map(p => p.id).sort();
-              if (!curHumans.length || curHumans[0] === clientId) {
-                startMatch(curR);
-              }
-            }
-          }, 5000);
+          // Wait for the host's authoritative match_start packet instead of racing local fallbacks.
         }
         return;
       }
