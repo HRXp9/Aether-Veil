@@ -214,10 +214,6 @@
       preferredRole: state.preferredRole,
       roomId: state.currentRoomId || null,
       status: state.match && !state.match.ended ? "playing" : "waiting",
-      matchDuration: (() => {
-        const r = state.rooms.find(x => x.id === state.currentRoomId);
-        return r && typeof r.matchDuration === "number" ? r.matchDuration : MATCH_DURATION;
-      })(),
       ts: Date.now()
     }).catch(() => {});
   }
@@ -232,19 +228,8 @@
     state.rooms.forEach(r => {
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
       const bots = r.players.filter(p => p.isBot);
-      const nowTs = Date.now();
-      const humanMap = new Map();
-      entries
-        .filter(e => e.roomId === r.id && (e.id === clientId || !e.ts || nowTs - e.ts < 30000))
-        .forEach(e => {
-          const prev = humanMap.get(e.id);
-          if (!prev || (e.ts || 0) >= (prev.ts || 0)) humanMap.set(e.id, e);
-        });
-      const humans = Array.from(humanMap.values())
-        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
-        .slice(0, cap);
-      const botSlots = Math.max(0, cap - humans.length);
-      r.players = humans.concat(bots.slice(0, botSlots)).slice(0, cap);
+      const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
+      r.players = humans.concat(bots).slice(0, cap);
       if (!r.hostId && humans.length) r.hostId = humans[0].id;
       const otherSeeker = humans.find(h => h.preferredRole === "seeker" && h.id !== clientId);
       r.seekerTakenBy = otherSeeker ? otherSeeker.id : (r.seekerTakenBy === clientId ? clientId : null);
@@ -252,21 +237,7 @@
         r.status = "playing";
       }
     });
-    if (state.match && state.currentRoomId) {
-      const presentIds = new Set(entries.map(e => e.id));
-      presentIds.add(clientId);
-      const nowMsSync = Date.now();
-      const departed = state.match.players
-        .filter(p => !p.isBot && !presentIds.has(p.id) && (!p._lastPktTs || nowMsSync - p._lastPktTs > 8000))
-        .map(p => p.id);
-      departed.forEach(pid => removePlayerFromMatch(pid, "presence_sync"));
-    }
     ensureUniquePlayerNames(entries);
-    state.rooms.forEach(r => {
-      if (r && Array.isArray(r.players) && r.players.length) {
-        ensureUniquePlayerNames(r.players);
-      }
-    });
     syncRoleButtons();
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
@@ -447,16 +418,6 @@
       ch
         .on("presence", { event: "sync" }, () => {
           if (seq !== connectSeq) return;
-          syncLobbyFromPresence(ch.presenceState());
-        })
-        .on("presence", { event: "leave" }, ({ leftPresences }) => {
-          if (seq !== connectSeq) return;
-          const leftIds = Array.isArray(leftPresences)
-            ? leftPresences.map(p => p && p.id).filter(Boolean)
-            : Object.values(leftPresences || {}).flat().map(p => p && p.id).filter(Boolean);
-          leftIds.forEach(pid => {
-            if (pid !== clientId) removePlayerFromMatch(pid, "presence_leave");
-          });
           syncLobbyFromPresence(ch.presenceState());
         })
         .on("broadcast", { event: "game" }, ({ payload }) => {
