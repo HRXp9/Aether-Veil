@@ -85,59 +85,64 @@
     if (!sprite || !sprite.material || !sprite.material.map) return;
     const canvas = sprite.material.map.image;
     if (!canvas) return;
+    if (canvas.width !== 512 || canvas.height !== 128) {
+      canvas.width = 512;
+      canvas.height = 128;
+    }
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     ctx.fillStyle = isCaught
-      ? "rgba(88, 28, 135, 0.92)"
-      : (isSeeker ? "rgba(185, 28, 28, 0.88)" : "rgba(15, 23, 42, 0.84)");
+      ? "rgba(88, 28, 135, 0.94)"
+      : (isSeeker ? "rgba(185, 28, 28, 0.92)" : "rgba(15, 23, 42, 0.88)");
     ctx.beginPath();
-    ctx.roundRect(14, 10, 228, 44, 22);
+    ctx.roundRect(18, 16, 476, 96, 48);
     ctx.fill();
 
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 6;
     ctx.strokeStyle = isCaught ? "#fb7185" : (isSeeker ? "#fbbf24" : (accentHex || "#38bdf8"));
     ctx.stroke();
 
-    ctx.font = "bold 22px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = "900 46px 'Plus Jakarta Sans', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = isCaught ? "#fecdd3" : "#ffffff";
     const prefix = isCaught ? "✕ " : (isSeeker ? "★ " : "");
-    const display = prefix + String(text || "Player").slice(0, 12);
-    ctx.fillText(display, 128, 33);
+    const display = prefix + String(text || "Player").slice(0, 13);
+    ctx.fillText(display, 256, 66);
+    sprite.scale.set(7.6, 1.9, 1);
     sprite.material.map.needsUpdate = true;
   }
 
   function createNameLabelSprite(text, isSeeker, accentHex) {
     const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 64;
+    canvas.width = 512;
+    canvas.height = 128;
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = isSeeker ? "rgba(185, 28, 28, 0.88)" : "rgba(15, 23, 42, 0.84)";
+    ctx.fillStyle = isSeeker ? "rgba(185, 28, 28, 0.92)" : "rgba(15, 23, 42, 0.88)";
     ctx.beginPath();
-    ctx.roundRect(14, 10, 228, 44, 22);
+    ctx.roundRect(18, 16, 476, 96, 48);
     ctx.fill();
 
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 6;
     ctx.strokeStyle = isSeeker ? "#fbbf24" : (accentHex || "#38bdf8");
     ctx.stroke();
 
-    ctx.font = "bold 24px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = "900 48px 'Plus Jakarta Sans', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffffff";
     const display = (isSeeker ? "★ " : "") + String(text || "Player").slice(0, 14);
-    ctx.fillText(display, 128, 33);
+    ctx.fillText(display, 256, 66);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.needsUpdate = true;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(4.2, 1.05, 1);
-    sprite.position.set(0, 4.35, 0);
+    sprite.scale.set(7.6, 1.9, 1);
+    sprite.position.set(0, 4.95, 0);
     return sprite;
   }
 
@@ -231,8 +236,9 @@
       const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
       r.players = humans.concat(bots).slice(0, cap);
       if (!r.hostId && humans.length) r.hostId = humans[0].id;
-      const otherSeeker = humans.find(h => h.preferredRole === "seeker" && h.id !== clientId);
-      r.seekerTakenBy = otherSeeker ? otherSeeker.id : (r.seekerTakenBy === clientId ? clientId : null);
+      const seekerHumans = humans.filter(h => h.preferredRole === "seeker").sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const canonicalClaim = seekerHumans.length ? seekerHumans[0].id : null;
+      r.seekerTakenBy = canonicalClaim;
       if (r.players.length >= cap && humans.some(h => h.status === "playing")) {
         r.status = "playing";
       }
@@ -1570,8 +1576,10 @@
       if (rr.hostId) local.hostId = rr.hostId;
       if (rr.seekerTakenBy) local.seekerTakenBy = rr.seekerTakenBy;
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(local.maxPlayers) || MAX_PLAYERS));
-      const allMerged = Array.from(merged.values()).sort((a, b) => String(a.id).localeCompare(String(b.id)));
-      local.players = allMerged.slice(0, cap);
+      const allMerged = Array.from(merged.values());
+      const mHumans = allMerged.filter(p => !p.isBot).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, cap);
+      const mBots = allMerged.filter(p => p.isBot).slice(0, Math.max(0, cap - mHumans.length));
+      local.players = mHumans.concat(mBots).slice(0, cap);
       if (rr.status === "playing" && local.players.length >= cap) local.status = "playing";
       else if (rr.status === "waiting" || local.players.length < cap) local.status = "waiting";
     });
