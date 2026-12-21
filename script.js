@@ -302,6 +302,7 @@
         const { roomId, players, seekerId, spawns, durationSec, endsAt } = pkt.payload;
         const room = state.rooms.find(r => r.id === roomId);
         if (room && state.currentRoomId === roomId && (!state.match || state.match.ended)) {
+          clearStartCountdown();
           startMatch(room, { players, seekerId, spawns, durationSec, endsAt });
         }
       } else if (pkt.kind === "player_state" && state.match && pkt.payload) {
@@ -1898,9 +1899,13 @@
           if (subEl) subEl.textContent = "Syncing with host...";
           setTimeout(() => {
             if (state.currentRoomId === r.id && (!state.match || state.match.ended)) {
-              startMatch(r);
+              const curR = state.rooms.find(x => x.id === r.id) || r;
+              const curHumans = curR.players.filter(p => !p.isBot).map(p => p.id).sort();
+              if (!curHumans.length || curHumans[0] === clientId) {
+                startMatch(curR);
+              }
             }
-          }, 1800);
+          }, 5000);
         }
         return;
       }
@@ -1976,11 +1981,12 @@
       : ((typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION);
     const unlimited = durationSec === 0;
     const endsAt = unlimited ? null : ((syncMeta && typeof syncMeta.endsAt === "number") ? syncMeta.endsAt : (Date.now() + durationSec * 1000));
-    state.match = { room, durationSec, unlimited, endsAt, timeLeft: unlimited ? Infinity : Math.max(0, (endsAt - Date.now()) / 1000), players, ended: false, seekerId: seekerObj ? seekerObj.id : null };
+    const matchSeekerId = (typeof canonicalSeekerId !== "undefined" && canonicalSeekerId) ? canonicalSeekerId : (seekerObj ? seekerObj.id : null);
+    state.match = { room, durationSec, unlimited, endsAt, timeLeft: unlimited ? Infinity : Math.max(0, (endsAt - Date.now()) / 1000), players, ended: false, seekerId: matchSeekerId, startedAt: state.time || 0 };
     startBgm(room.id);
     trackPresenceState();
-    const sortedIds = room.players.map(p => p.id).sort();
-    const isAuthority = !syncMeta && sortedIds[0] === clientId;
+    const humanIds = room.players.filter(p => !p.isBot).map(p => p.id).sort();
+    const isAuthority = !syncMeta && humanIds.length > 0 && humanIds[0] === clientId;
     if (isAuthority) {
       sendNetPacket("match_start", {
         roomId: room.id,
