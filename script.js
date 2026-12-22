@@ -218,6 +218,7 @@
       name: state.playerName,
       preferredRole: state.preferredRole,
       roomId: state.currentRoomId || null,
+      joinedAt: state.currentRoomId ? (state.joinedRoomAt || Date.now()) : 0,
       status: state.match && !state.match.ended ? "playing" : "waiting",
       ts: Date.now()
     }).catch(() => {});
@@ -243,7 +244,17 @@
       const bots = r.players.filter(p => p.isBot);
       const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
       r.players = humans.concat(bots).slice(0, cap);
-      if ((!r.hostId || !humans.some(h => h.id === r.hostId)) && humans.length) r.hostId = humans[0].id;
+      if (humans.length) {
+        const byJoin = [...humans].sort((a, b) => {
+          const ja = Number(a.joinedAt || a.ts || 0);
+          const jb = Number(b.joinedAt || b.ts || 0);
+          if (ja !== jb) return ja - jb;
+          return String(a.id).localeCompare(String(b.id));
+        });
+        r.hostId = byJoin[0].id;
+      } else {
+        r.hostId = null;
+      }
       const seekerHumans = humans.filter(h => h.preferredRole === "seeker").sort((a, b) => String(a.id).localeCompare(String(b.id)));
       const canonicalClaim = seekerHumans.length ? seekerHumans[0].id : null;
       r.seekerTakenBy = canonicalClaim;
@@ -694,7 +705,7 @@
 
   const state = {
     screen: "lobby", cameraMode: "follow", playerName: "Player 1", preferredRole: "auto",
-    bgmOn: true, sfxOn: true, soundOn: true, currentRoomId: null,
+    bgmOn: true, sfxOn: true, soundOn: true, currentRoomId: null, joinedRoomAt: 0,
     rooms: [1, 2, 3].map(id => ({ ...THEMES[id], players: [], status: "waiting", maxPlayers: 4, matchDuration: MATCH_DURATION, hostId: null, seekerTakenBy: null })),
     match: null, keys: new Set(), joy: { active: false, dx: 0, dy: 0, pointerId: null }, time: 0
   };
@@ -1663,12 +1674,13 @@
   function joinRoom(roomId) {
     state.playerName = (nameInput.value || "Player 1").trim() || "Player 1";
     state.currentRoomId = roomId;
+    state.joinedRoomAt = Date.now();
     state.rooms.forEach(r => { r.players = r.players.filter(p => p.id !== clientId); });
     const room = state.rooms.find(r => r.id === roomId); if (!room) return;
     const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
     if (room.players.length === 0 || !room.hostId) room.hostId = clientId;
     if (state.preferredRole === "seeker" && (!room.seekerTakenBy || room.seekerTakenBy === clientId)) room.seekerTakenBy = clientId;
-    if (room.players.length < cap) room.players.push({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
+    if (room.players.length < cap) room.players.push({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, joinedAt: state.joinedRoomAt || Date.now(), ts: Date.now() });
     const chosenDur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
     room.matchDuration = chosenDur;
     room._localDurTs = Date.now();
@@ -1686,7 +1698,7 @@
     const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
     const meEntry = room.players.find(p => p.id === clientId);
     if (meEntry) meEntry.preferredRole = state.preferredRole;
-    else room.players.unshift({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, ts: Date.now() });
+    else room.players.unshift({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, joinedAt: state.joinedRoomAt || Date.now(), ts: Date.now() });
     const names = ["Spirit 1", "Spirit 2", "Spirit 3", "Spirit 4"];
     const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
     let bIdx = 1;
@@ -1728,10 +1740,13 @@
     }
     document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
       const p = room.players[i];
+      const isMe = Boolean(p && !p.isBot && p.id === clientId);
       const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
       const isSlotHost = p && !p.isBot && p.id === room.hostId;
       const hostBadge = isSlotHost ? ` <strong style="color:#fbbf24;">👑 HOST</strong>` : "";
-      return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + hostBadge + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
+      const meBadge = isMe ? ` <span style="background:#38bdf8;color:#0f172a;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;margin-left:4px;">YOU</span>` : "";
+      const rowStyle = isMe ? ' style="background:rgba(56,189,248,0.18);border:1.5px solid #38bdf8;border-radius:8px;padding:6px 10px;"' : "";
+      return `<div class="slot-row"${rowStyle}><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + meBadge + hostBadge + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
     }).join("");
     const startBtn = document.getElementById("btn-host-start");
     if (startBtn) {
@@ -1764,6 +1779,12 @@
       if ((counts.get(key) || 0) > 1 && !/ #[A-Z0-9]{2,4}$/.test(base)) {
         const tag = String(p.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-3).toUpperCase() || "1";
         p.name = `${base.slice(0, 13)} #${tag}`;
+        if (p.id === clientId && state.playerName !== p.name) {
+          state.playerName = p.name;
+          if (nameInput && document.activeElement !== nameInput) {
+            nameInput.value = p.name;
+          }
+        }
       }
     }
     return players;
