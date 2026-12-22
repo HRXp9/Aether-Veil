@@ -3304,9 +3304,11 @@
   const HOOK_MAX_RANGE = 16.5;
   const HOOK_SPEED = 42.0;
   let hookAimActive = false;
+  let hookDragged = false;
   let hookAimPointerId = null;
   let hookAimTouchId = null;
   let hookAimStart = { x: 0, y: 0 };
+  let hookAimCurrent = { x: 0, y: 0 };
   let hookAimAngle = 0; // yaw in XZ plane
   let activeHook = null; // { phase: "out"|"pull", x, y, z, dirX, dirZ, dist, targetId, pullTimer }
 
@@ -3320,6 +3322,40 @@
   const hookLineMesh = new THREE.Line(hookLineGeo, hookLineMat);
   hookLineMesh.visible = false;
   scene.add(hookLineMesh);
+
+  
+  function getNearestHiderYaw(me, m) {
+    if (!me || !m || !Array.isArray(m.players)) return me ? (me.yaw || 0) : 0;
+    let best = null, bestD = Infinity;
+    for (const p of m.players) {
+      if (!p || p.id === me.id || p.role !== "hider" || p.caught) continue;
+      const d = Math.hypot(p.x - me.x, p.z - me.z);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best) return me.yaw || 0;
+    return Math.atan2(best.x - me.x, best.z - me.z);
+  }
+
+  function screenVectorToWorldYaw(dx, dy) {
+    // Mirror the finger position relative to the hook button in camera-relative XZ space
+    const camRight = new THREE.Vector3();
+    const camForward = new THREE.Vector3();
+    if (camera) {
+      camera.getWorldDirection(camForward);
+      camForward.y = 0;
+      if (camForward.lengthSq() < 0.0001) camForward.set(0, 0, -1);
+      camForward.normalize();
+      camRight.crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+    } else {
+      camForward.set(0, 0, -1);
+      camRight.set(1, 0, 0);
+    }
+    const sx = dx;
+    const sy = -dy; // up on screen = forward
+    const worldX = camRight.x * sx + camForward.x * sy;
+    const worldZ = camRight.z * sx + camForward.z * sy;
+    return Math.atan2(worldX, worldZ);
+  }
 
   function drawHookAimReticle() {
     const c = document.getElementById("hook-aim-canvas");
@@ -3507,29 +3543,37 @@
 
     const beginAim = (clientX, clientY) => {
       const me = getMe();
-      if (!me || !state.match || state.match.ended || me.role !== "seeker" || me.caught) return;
+      const m = state.match;
+      if (!me || !m || m.ended || me.role !== "seeker" || me.caught) return;
       if (hookCd > 0 || activeHook) return;
       hookAimActive = true;
-      hookAimStart = { x: clientX, y: clientY };
-      hookAimAngle = me.yaw || 0;
+      hookDragged = false;
+      const rect = hookBtn.getBoundingClientRect();
+      hookAimStart = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+      hookAimCurrent = { x: clientX, y: clientY };
+      hookAimAngle = getNearestHiderYaw(me, m);
       drawHookAimReticle();
     };
 
     const moveAim = (clientX, clientY) => {
       if (!hookAimActive) return;
+      hookAimCurrent = { x: clientX, y: clientY };
       const dx = clientX - hookAimStart.x;
       const dy = clientY - hookAimStart.y;
-      if (Math.hypot(dx, dy) > 10) {
-        // Dragging away from button aims in that direction relative to screen
-        hookAimAngle = Math.atan2(dx, -dy);
+      if (Math.hypot(dx, dy) > 12) {
+        hookDragged = true;
+        hookAimAngle = screenVectorToWorldYaw(dx, dy);
       }
       drawHookAimReticle();
     };
 
     const cancelOrFire = (fire) => {
       if (!hookAimActive) return;
-      const yaw = hookAimAngle;
+      const me = getMe();
+      const m = state.match;
+      const yaw = hookDragged ? hookAimAngle : getNearestHiderYaw(me, m);
       hookAimActive = false;
+      hookDragged = false;
       hookAimPointerId = null;
       hookAimTouchId = null;
       drawHookAimReticle();
