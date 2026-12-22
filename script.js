@@ -243,7 +243,7 @@
       const bots = r.players.filter(p => p.isBot);
       const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
       r.players = humans.concat(bots).slice(0, cap);
-      if (!r.hostId && humans.length) r.hostId = humans[0].id;
+      if ((!r.hostId || !humans.some(h => h.id === r.hostId)) && humans.length) r.hostId = humans[0].id;
       const seekerHumans = humans.filter(h => h.preferredRole === "seeker").sort((a, b) => String(a.id).localeCompare(String(b.id)));
       const canonicalClaim = seekerHumans.length ? seekerHumans[0].id : null;
       r.seekerTakenBy = canonicalClaim;
@@ -256,13 +256,7 @@
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
       syncWaitingOverlay();
-      const room = state.rooms.find(r => r.id === state.currentRoomId);
-      if (room) {
-        const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
-        if (room.players.length >= cap && (!state.match || state.match.ended)) {
-          scheduleMatchStart(room);
-        }
-      }
+      // Auto-start disabled: host manually triggers Start Match.
     }
   }
 
@@ -283,6 +277,12 @@
       if (!pkt || pkt.sender === clientId) return;
       if (pkt.kind === "rooms_sync" && pkt.payload && Array.isArray(pkt.payload.rooms)) {
         applyRemoteRooms(pkt.payload.rooms);
+      } else if (pkt.kind === "match_countdown" && pkt.payload) {
+        const { roomId } = pkt.payload;
+        const room = state.rooms.find(r => r.id === roomId);
+        if (room && state.currentRoomId === roomId && (!state.match || state.match.ended)) {
+          scheduleMatchStart(room);
+        }
       } else if (pkt.kind === "match_start" && pkt.payload) {
         const { roomId, players, seekerId, spawns, durationSec, endsAt } = pkt.payload;
         const room = state.rooms.find(r => r.id === roomId);
@@ -1606,13 +1606,7 @@
     if (state.screen === "lobby") renderLobby();
     if (state.currentRoomId) {
       syncWaitingOverlay();
-      const room = state.rooms.find(r => r.id === state.currentRoomId);
-      if (room) {
-        const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
-        if (room.players.length >= cap && (!state.match || state.match.ended)) {
-          scheduleMatchStart(room);
-        }
-      }
+      // Auto-start disabled: host manually triggers Start Match.
     }
   }
   function broadcastRooms() {
@@ -1685,7 +1679,7 @@
     }
     buildThemeMap(room.id);
     trackPresenceState(); broadcastRooms(); switchScreen("game"); playSfx("click");
-    if (room.players.length >= cap) scheduleMatchStart(room); else showWaiting(room);
+    showWaiting(room);
   }
 
   function fillRoomWithBots() {
@@ -1704,7 +1698,7 @@
       bIdx++;
     }
     room.players.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    broadcastRooms(); scheduleMatchStart(room);
+    broadcastRooms(); syncWaitingOverlay();
   }
 
   function showWaiting(room) { waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
@@ -1733,9 +1727,20 @@
       ensureUniquePlayerNames(room.players);
     }
     document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
-      const p = room.players[i]; const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
-      return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
+      const p = room.players[i];
+      const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
+      const isSlotHost = p && !p.isBot && p.id === room.hostId;
+      const hostBadge = isSlotHost ? ` <strong style="color:#fbbf24;">👑 HOST</strong>` : "";
+      return `<div class="slot-row"><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + hostBadge + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
     }).join("");
+    const startBtn = document.getElementById("btn-host-start");
+    if (startBtn) {
+      const amHost = room.hostId === clientId;
+      startBtn.classList.toggle("hidden", !amHost);
+      const countdownActive = startCountdownRoomId === room.id && Boolean(startCountdownTimer);
+      startBtn.disabled = !amHost || room.players.length < 2 || countdownActive;
+      startBtn.style.opacity = startBtn.disabled ? "0.5" : "1";
+    }
   }
 
   function normalizeDisplayName(rawName, fallback = "Wanderer") {
@@ -1834,23 +1839,22 @@
     if (startCountdownRoomId === room.id && startCountdownTimer) return;
     clearStartCountdown();
     startCountdownRoomId = room.id;
-    let rem = 5;
+    let rem = 3;
     waitingOverlay.classList.remove("hidden");
     document.getElementById("wait-room-title").textContent = room.name;
     const subEl = document.getElementById("wait-subtitle");
     const tick = () => {
       const r = state.rooms.find(x => x.id === room.id);
       const cap = r ? Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)) : MAX_PLAYERS;
-      if (!r || r.players.length < cap || state.currentRoomId !== room.id) {
+      if (!r || r.players.length < 2 || state.currentRoomId !== room.id) {
         clearStartCountdown();
         syncWaitingOverlay();
         return;
       }
-      if (subEl) subEl.textContent = `Gate full (${r.players.length}/${cap}) — Starting in ${rem}...`;
+      if (subEl) subEl.textContent = `Host started (${r.players.length}/${cap}) — Starting in ${rem}...`;
       if (rem <= 0) {
         clearStartCountdown();
-        const humans = r.players.filter(p => !p.isBot).map(p => p.id).sort();
-        const isHost = !humans.length || humans[0] === clientId;
+        const isHost = r.hostId ? (r.hostId === clientId) : (!r.players.filter(p => !p.isBot).length || r.players.filter(p => !p.isBot).map(p => p.id).sort()[0] === clientId);
         if (isHost) {
           startMatch(r);
         } else {
@@ -3060,6 +3064,19 @@
       inputFocusGuardUntil = 0;
     });
   }
+  
+  const hostStartBtn = document.getElementById("btn-host-start");
+  if (hostStartBtn) {
+    hostStartBtn.addEventListener("click", () => {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!room || room.hostId !== clientId || room.players.length < 2) return;
+      if (startCountdownRoomId === room.id && startCountdownTimer) return;
+      playSfx("click");
+      sendNetPacket("match_countdown", { roomId: room.id, hostId: clientId });
+      scheduleMatchStart(room);
+    });
+  }
+
   applyLanguage(); syncRoleButtons(); renderLobby(); checkOrientation(); initOnlineRelays();
   // Defer initial mountThemedSelect refresh slightly so lobby cards are painted on first launch
   setTimeout(() => { if (state.screen === "lobby" && !openDdMenu) renderLobby(); }, 80);
