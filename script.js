@@ -231,6 +231,14 @@
     });
     // Keep any local bots in current room
     state.rooms.forEach(r => {
+      const capCandidates = entries.filter(e => e.roomId === r.id && typeof e.maxPlayers === "number");
+      if (capCandidates.length) {
+        const bestCap = capCandidates.sort((a, b) => (b.capTs || 0) - (a.capTs || 0))[0];
+        if ((bestCap.capTs || 0) >= (r._capTs || 0) || r._capTs === undefined) {
+          r.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(bestCap.maxPlayers) || MAX_PLAYERS));
+          r._capTs = bestCap.capTs || 0;
+        }
+      }
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
       const bots = r.players.filter(p => p.isBot);
       const humans = entries.filter(e => e.roomId === r.id).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, Math.max(0, cap - bots.length));
@@ -1506,7 +1514,9 @@
           ev.stopPropagation();
           const chosen = Math.max(2, Math.min(MAX_PLAYERS, parseInt(sel.value, 10) || 4));
           room.maxPlayers = chosen;
+          room._capTs = Date.now();
           if (!room.hostId) room.hostId = clientId;
+          trackPresenceState();
           broadcastRooms();
           renderLobby();
         });
@@ -1525,7 +1535,9 @@
       const durOpts = [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]];
       if (sel && !sel.disabled) mountThemedSelect(sel, capOpts, (v) => {
         room.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, parseInt(v, 10) || 4));
+        room._capTs = Date.now();
         if (!room.hostId) room.hostId = clientId;
+        trackPresenceState();
         broadcastRooms();
         renderLobby();
       });
@@ -1546,6 +1558,7 @@
       id: r.id,
       status: r.status,
       maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)),
+      capTs: r._capTs || 0,
       matchDuration: (typeof r.matchDuration === "number") ? r.matchDuration : MATCH_DURATION,
       durTs: r._durTs || 0,
       hostId: r.hostId || null,
@@ -1564,7 +1577,14 @@
       const merged = new Map();
       local.players.forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
       (rr.players || []).forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
-      if (typeof rr.maxPlayers === "number") local.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, rr.maxPlayers));
+      if (typeof rr.maxPlayers === "number") {
+        const remCapTs = rr.capTs || rr.ts || 0;
+        const locCapTs = local._capTs || 0;
+        if (remCapTs >= locCapTs || local._capTs === undefined) {
+          local.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, rr.maxPlayers));
+          local._capTs = remCapTs;
+        }
+      }
       if (typeof rr.matchDuration === "number") {
         const remTs = rr.durTs || rr.ts || 0;
         const locTs = local._durTs || 0;
@@ -1770,25 +1790,17 @@
       seekerIdx = players.findIndex(p => p.id === forcedSeekerId);
     }
     if (seekerIdx === -1) {
-      // Deterministic host election: lexicographically smallest client/player ID elects or acts as authority
-      const sortedIds = players.map(p => p.id).sort();
-      const prefSeeker = players.find(p => !p.isBot && p.preferredRole === "seeker");
-      if (prefSeeker) {
-        seekerIdx = players.findIndex(p => p.id === prefSeeker.id);
+      const seekerPrefs = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && x.p.preferredRole === "seeker");
+      if (seekerPrefs.length > 0) {
+        // If someone explicitly chose Seeker, pick the lexicographically first one
+        seekerPrefs.sort((a, b) => String(a.p.id).localeCompare(String(b.p.id)));
+        seekerIdx = seekerPrefs[0].i;
       } else {
-        const hiderIds = new Set(players.filter(p => !p.isBot && p.preferredRole === "hider").map(p => p.id));
-        if (hiderIds.size > 0) {
-          const botCandidates = players.map((p, i) => ({ p, i })).filter(x => x.p.isBot);
-          const nonHiderHumans = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && !hiderIds.has(x.p.id));
-          if (botCandidates.length) seekerIdx = botCandidates[0].i;
-          else if (nonHiderHumans.length) seekerIdx = nonHiderHumans[0].i;
-          else seekerIdx = 0;
-        } else {
-          // Pick deterministic index based on sorted roster so all clients agree
-          const hostId = sortedIds[0];
-          const hostIdx = players.findIndex(p => p.id === hostId);
-          seekerIdx = hostIdx >= 0 ? hostIdx : 0;
-        }
+        // No one chose Seeker:
+        const autoPool = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && (!x.p.preferredRole || x.p.preferredRole === "auto"));
+        const allPool = players.map((p, i) => ({ p, i }));
+        const pool = autoPool.length > 0 ? autoPool : allPool;
+        seekerIdx = pool[Math.floor(Math.random() * pool.length)].i;
       }
     }
     const roled = players.map((p, idx) => ({ ...p, role: idx === seekerIdx ? "seeker" : "hider" }));
@@ -1822,7 +1834,7 @@
     if (startCountdownRoomId === room.id && startCountdownTimer) return;
     clearStartCountdown();
     startCountdownRoomId = room.id;
-    let rem = 3;
+    let rem = 5;
     waitingOverlay.classList.remove("hidden");
     document.getElementById("wait-room-title").textContent = room.name;
     const subEl = document.getElementById("wait-subtitle");
