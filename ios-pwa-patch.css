@@ -130,3 +130,16 @@ html, body, #app, #lobby-screen, #game-screen {
   touch-action: pan-y pinch-zoom !important;
   -webkit-overflow-scrolling: touch !important;
 }
+
+/* v73: Allow vertical scrolling anywhere inside result board & player status pills */
+#result-overlay,
+#result-overlay .relic-card,
+#result-board,
+#result-board .slot-row,
+#result-board .slot-row *,
+.slot-list,
+.slot-list .slot-row,
+.slot-list .slot-row * {
+  touch-action: pan-y !important;
+  -webkit-overflow-scrolling: touch !important;
+}

@@ -2100,6 +2100,11 @@
       lastDoorToggleAt = now;
       inter.cd = inter.maxCd;
       if (inter.type === "portal") {
+        for (const otherPortal of interactives) {
+          if (otherPortal.type === "portal" && otherPortal.x === inter.destX && otherPortal.z === inter.destZ) {
+            otherPortal.cd = inter.maxCd;
+          }
+        }
         me.x = inter.destX; me.z = inter.destZ; me.tx = me.x; me.tz = me.z;
         spawnAccentRing(me.x, me.y, me.z, 0xa855f7, 4.5, 0.55);
         playSfx("skill");
@@ -2247,7 +2252,7 @@
   function preventSwipeGuard(e) {
     if (e.target && e.target.closest && e.target.closest("#joystick-zone, .joystick-zone, .joystick-base, .joystick-knob")) return;
     if (!touchLocked) return;
-    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok, .lobby-top, .relic-card, .gate-grid, .overlay")) return;
+    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok, .lobby-top, .relic-card, .gate-grid, .overlay, #result-board, .slot-row")) return;
     e.preventDefault();
   }
   document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
