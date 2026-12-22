@@ -3164,8 +3164,8 @@
     }
   }
 
-  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
-    updateInteractivesCooldownVisuals(dt);
+  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    updateInteractivesCooldownVisuals(dt); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
 
   if (nameInput) {
     nameInput.addEventListener("pointerdown", (e) => {
