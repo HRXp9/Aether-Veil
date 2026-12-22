@@ -2044,7 +2044,7 @@
 
   function getMe() { return state.match ? (state.match.players.find(p => p.id === clientId) || state.match.players[0]) : null; }
   function showBanner(text, ms = 2400) { statusBanner.textContent = text; statusBanner.classList.remove("hidden"); clearTimeout(showBanner._t); showBanner._t = setTimeout(() => statusBanner.classList.add("hidden"), ms); }
-  function switchScreen(name) { state.screen = name; lobbyScreen.classList.toggle("active", name === "lobby"); gameScreen.classList.toggle("active", name === "game"); if (name === "lobby") renderLobby(); checkOrientation(); }
+  function switchScreen(name) { state.screen = name; lobbyScreen.classList.toggle("active", name === "lobby"); gameScreen.classList.toggle("active", name === "game"); if (name === "game") { document.body.classList.remove("ios-scroll-lock"); } if (name === "lobby") renderLobby(); checkOrientation(); }
   function leaveRoom() {
     clearStartCountdown();
     const prevRoomId = state.currentRoomId;
@@ -3197,8 +3197,20 @@
     }
   }
 
-  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    updateInteractivesCooldownVisuals(dt); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
+  function loop(ts) {
+    try {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      state.time += dt;
+      updateInteractivesCooldownVisuals(dt);
+      if (state.screen === "lobby") drawLobbyValley();
+      else updateMatch(dt);
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    } catch (err) {
+      console.error("[AetherVeil loop error]", err);
+    }
+    requestAnimationFrame(loop);
+  }
 
   if (nameInput) {
     nameInput.addEventListener("pointerdown", (e) => {
