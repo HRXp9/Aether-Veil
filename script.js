@@ -218,6 +218,14 @@
       name: state.playerName,
       preferredRole: state.preferredRole,
       roomId: state.currentRoomId || null,
+      matchDuration: (() => {
+        const r = state.rooms.find(x => x.id === state.currentRoomId);
+        return r && typeof r.matchDuration === "number" ? r.matchDuration : MATCH_DURATION;
+      })(),
+      durTs: (() => {
+        const r = state.rooms.find(x => x.id === state.currentRoomId);
+        return (r && r._durTs) || 0;
+      })(),
       joinedAt: state.currentRoomId ? (state.joinedRoomAt || Date.now()) : 0,
       status: state.match && !state.match.ended ? "playing" : "waiting",
       ts: Date.now()
@@ -238,6 +246,14 @@
         if ((bestCap.capTs || 0) >= (r._capTs || 0) || r._capTs === undefined) {
           r.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, Number(bestCap.maxPlayers) || MAX_PLAYERS));
           r._capTs = bestCap.capTs || 0;
+        }
+      }
+            const durCandidates = entries.filter(e => e.roomId === r.id && typeof e.matchDuration === "number");
+      if (durCandidates.length) {
+        const bestDur = durCandidates.sort((a, b) => (b.durTs || 0) - (a.durTs || 0))[0];
+        if ((bestDur.durTs || 0) >= (r._durTs || 0) || r._durTs === undefined) {
+          r.matchDuration = Number(bestDur.matchDuration);
+          r._durTs = bestDur.durTs || 0;
         }
       }
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS));
@@ -3055,19 +3071,10 @@
       return;
     }
     if (!m.ended && m.seekerId === playerId) {
-      const nextSeeker = remainingHumans[0] || m.players[0];
-      if (nextSeeker) {
-        nextSeeker.role = "seeker";
-        nextSeeker.caught = false;
-        m.seekerId = nextSeeker.id;
-        rebuildPlayerMeshes();
-        const me = getMe();
-        if (me) {
-          document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role);
-          document.getElementById("hud-role-badge").className = "badge " + me.role;
-          document.getElementById("skill-title").textContent = me.role === "seeker" ? tStr("skill_pulse_cap") : tStr("skill_veil_cap");
-        }
-      }
+      if (m.room) m.room.status = "waiting";
+      const leftName = removed ? removed.name : "The Seeker";
+      finishMatch("hider", `${leftName} (Seeker) left — match concluded.`);
+      return;
     }
     rebuildPlayerMeshes();
   }
