@@ -1277,7 +1277,7 @@
       const pCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       pCdRing.rotation.x = -Math.PI / 2; pCdRing.position.set(px, 0.32, pz);
       mapGroup.add(pCdRing);
-      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 40, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 60, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
     });
 
     const shrineCoords = pickInteractiveCoords(2, placed);
@@ -2247,7 +2247,7 @@
   function preventSwipeGuard(e) {
     if (e.target && e.target.closest && e.target.closest("#joystick-zone, .joystick-zone, .joystick-base, .joystick-knob")) return;
     if (!touchLocked) return;
-    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok")) return;
+    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok, .lobby-top, .relic-card, .gate-grid, .overlay")) return;
     e.preventDefault();
   }
   document.addEventListener("touchmove", preventSwipeGuard, { passive: false });

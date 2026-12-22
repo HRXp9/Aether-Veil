@@ -115,3 +115,18 @@ html, body, #app, #lobby-screen, #game-screen {
   -webkit-user-select: none !important;
   user-select: none !important;
 }
+
+/* v72: Allow vertical scrolling across lobby header/player-pill areas and all screen cards */
+.lobby-top,
+.lobby-top .relic-input,
+.lobby-top .role-pill,
+.lobby-top .relic-btn,
+.gate-grid,
+.relic-card,
+.overlay,
+.slot-list,
+#result-board,
+#wait-slots {
+  touch-action: pan-y pinch-zoom !important;
+  -webkit-overflow-scrolling: touch !important;
+}
