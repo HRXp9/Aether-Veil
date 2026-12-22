@@ -539,10 +539,6 @@
     if (refreshBtn) {
       refreshBtn.addEventListener("click", () => refreshLobbyNow(true));
     }
-    const refreshWaitBtn = document.getElementById("btn-refresh-wait");
-    if (refreshWaitBtn) {
-      refreshWaitBtn.addEventListener("click", () => refreshLobbyNow(true));
-    }
     setPartyCode(partyCode, true);
   }
 
@@ -1265,6 +1261,7 @@
     for (const it of interactives) {
       if (it.mesh) mapGroup.remove(it.mesh);
       if (it.coreMesh) mapGroup.remove(it.coreMesh);
+      if (it.cdRing) mapGroup.remove(it.cdRing);
     }
     interactives = [];
     const placed = [];
@@ -1277,7 +1274,10 @@
       const core = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }));
       core.position.set(px, 0.18, pz);
       mapGroup.add(ring, core);
-      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 8, mesh: ring, coreMesh: core });
+      const pCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      pCdRing.rotation.x = -Math.PI / 2; pCdRing.position.set(px, 0.32, pz);
+      mapGroup.add(pCdRing);
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 30, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
     });
 
     const shrineCoords = pickInteractiveCoords(2, placed);
@@ -1285,7 +1285,10 @@
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 }));
       base.position.set(sx, 0.65, sz); base.castShadow = true;
       mapGroup.add(base);
-      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base });
+      const sCdRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      sCdRing.rotation.x = -Math.PI / 2; sCdRing.position.set(sx, 0.22, sz);
+      mapGroup.add(sCdRing);
+      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base, cdRing: sCdRing, baseColor: 0x34d399, baseEmissive: 0x059669 });
     });
 
     const beaconCoords = pickInteractiveCoords(1, placed);
@@ -1293,7 +1296,10 @@
       const pyl = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
       pyl.position.set(bx, 1.5, bz);
       mapGroup.add(pyl);
-      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl });
+      const bCdRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.4, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      bCdRing.rotation.x = -Math.PI / 2; bCdRing.position.set(bx, 0.24, bz);
+      mapGroup.add(bCdRing);
+      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl, cdRing: bCdRing, baseColor: 0xfbbf24 });
     });
 
     const crateCoords = pickInteractiveCoords(2, placed);
@@ -1301,7 +1307,10 @@
       const cr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
       cr.position.set(cx, 0.7, cz); cr.castShadow = true;
       mapGroup.add(cr);
-      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr });
+      const cCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.5, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      cCdRing.rotation.x = -Math.PI / 2; cCdRing.position.set(cx, 0.2, cz);
+      mapGroup.add(cCdRing);
+      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr, cdRing: cCdRing, baseColor: 0xf59e0b });
     });
   }
 
@@ -2351,48 +2360,70 @@
     joyKnob.style.transform = "translate(0px,0px)";
   }
 
-  // Primary iOS/iPadOS multi-touch path (tracked strictly by touch.identifier)
-  joyZone.addEventListener("touchstart", e => {
-    if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
-    if (state.joy.active && joyMode === "touch") return;
-    const t = e.changedTouches && e.changedTouches[0];
-    if (!t) return;
-    e.preventDefault();
-    joyMode = "touch";
-    joyTouchId = t.identifier;
-    state.joy.active = true;
-    state.joy.pointerId = t.identifier;
-    captureJoyCenter();
-    applyJoyVector(t.clientX, t.clientY);
-  }, { passive: false });
+  // Prefer native Touch Events on touch-capable iPad/iOS devices so pointercancel/capture-loss
+  // from multi-touch camera drags or palm touches cannot drop the joystick grip.
+  const hasTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 
-  document.addEventListener("touchmove", e => {
-    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
-    const touches = e.touches || [];
-    for (let i = 0; i < touches.length; i++) {
-      if (touches[i].identifier === joyTouchId) {
-        e.preventDefault();
-        applyJoyVector(touches[i].clientX, touches[i].clientY);
-        return;
+  if (hasTouchEvents) {
+    let joyStartedAt = 0;
+    joyZone.addEventListener("touchstart", e => {
+      if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+      if (state.joy.active && joyMode === "touch") return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      joyMode = "touch";
+      joyTouchId = t.identifier;
+      joyStartedAt = Date.now();
+      state.joy.active = true;
+      state.joy.pointerId = t.identifier;
+      captureJoyCenter();
+      applyJoyVector(t.clientX, t.clientY);
+    }, { passive: false });
+
+    const onTouchMoveGlobal = e => {
+      if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+      const touches = e.touches || [];
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === joyTouchId) {
+          e.preventDefault();
+          applyJoyVector(touches[i].clientX, touches[i].clientY);
+          return;
+        }
       }
-    }
-  }, { passive: false });
+      // iPadOS Safari fallback: if only 1 touch is active and id re-keyed while dragging, keep grip
+      if (touches.length === 1 && (Date.now() - joyStartedAt) > 60) {
+        const t = touches[0];
+        if (t.clientX < window.innerWidth * 0.45) {
+          joyTouchId = t.identifier;
+          e.preventDefault();
+          applyJoyVector(t.clientX, t.clientY);
+        }
+      }
+    };
+    document.addEventListener("touchmove", onTouchMoveGlobal, { passive: false });
 
-  const onTouchEndGlobal = e => {
-    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
-    const touches = e.touches || [];
-    for (let i = 0; i < touches.length; i++) {
-      if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
-    }
-    releaseJoy();
-  };
-  document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
-  document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
-
-  // Pointer fallback for non-touch / desktop browsers only
-  const supportsTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
-  if (!supportsTouchEvents) {
+    const onTouchEndGlobal = e => {
+      if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+      if (e.type === "touchcancel" && (Date.now() - joyStartedAt) < 180) return;
+      const touches = e.touches || [];
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
+      }
+      const changed = e.changedTouches || [];
+      for (let i = 0; i < changed.length; i++) {
+        if (changed[i].identifier === joyTouchId) {
+          releaseJoy();
+          return;
+        }
+      }
+      if (touches.length === 0) releaseJoy();
+    };
+    document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
+    document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
+  } else {
     joyZone.addEventListener("pointerdown", e => {
+      if (e.pointerType === "touch") return;
       if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
       e.preventDefault();
       try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2415,7 +2446,6 @@
     window.addEventListener("pointerup", endPtr);
     window.addEventListener("pointercancel", endPtr);
   }
-
   document.addEventListener("visibilitychange", () => { if (document.hidden) releaseJoy(); });
 
   function spawnAccentRing(x, y, z, colorHex = 0x38bdf8, maxScale = 6.0, duration = 0.6) {
@@ -3117,7 +3147,46 @@
   }
 
   let lastTs = performance.now();
-  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
+  
+  function updateInteractivesCooldownVisuals(dt) {
+    for (const it of interactives) {
+      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
+      const onCd = it.cd > 0;
+      const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
+      if (it.mesh && it.mesh.material) {
+        if (onCd) {
+          it.mesh.material.color.setHex(0x475569);
+          if (it.mesh.material.emissive) {
+            it.mesh.material.emissive.setHex(0x1f2937);
+            it.mesh.material.emissiveIntensity = 0.15;
+          }
+          if (it.type === "portal") it.mesh.scale.set(0.72, 0.72, 0.72);
+          else if (it.type === "beacon") it.mesh.scale.set(0.62, 0.62, 0.62);
+          else if (it.type === "crate") it.mesh.scale.set(0.88, 0.52, 0.88);
+          else if (it.type === "shrine") it.mesh.scale.set(0.85, 0.65, 0.85);
+        } else {
+          if (it.baseColor) it.mesh.material.color.setHex(it.baseColor);
+          if (it.mesh.material.emissive && it.baseEmissive) {
+            it.mesh.material.emissive.setHex(it.baseEmissive);
+            it.mesh.material.emissiveIntensity = 0.7;
+          }
+          it.mesh.scale.set(1, 1, 1);
+        }
+      }
+      if (it.coreMesh && it.coreMesh.material) {
+        it.coreMesh.material.color.setHex(onCd ? 0x64748b : (it.baseCoreColor || 0x38bdf8));
+        it.coreMesh.material.opacity = onCd ? 0.18 : 0.45;
+      }
+      if (it.cdRing && it.cdRing.material) {
+        it.cdRing.material.opacity = onCd ? (0.35 + 0.45 * ratio) : 0;
+        const s = onCd ? (0.75 + 0.45 * ratio) : 0.5;
+        it.cdRing.scale.set(s, s, 1);
+      }
+    }
+  }
+
+  function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    updateInteractivesCooldownVisuals(dt); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
 
   if (nameInput) {
     nameInput.addEventListener("pointerdown", (e) => {
