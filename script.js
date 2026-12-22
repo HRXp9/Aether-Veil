@@ -1305,24 +1305,48 @@
 
     const beaconCoords = pickInteractiveCoords(1, placed);
     beaconCoords.forEach(([bx, bz], idx) => {
-      const pyl = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-      pyl.position.set(bx, 1.5, bz);
+      const beaconMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.85, roughness: 0.3, metalness: 0.45 });
+      const pyl = new THREE.Group();
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 0), beaconMat);
+      crystal.position.y = 1.55;
+      crystal.castShadow = true;
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.09, 10, 28), beaconMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 1.25;
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.95, 0.36, 6), beaconMat);
+      plinth.position.y = 0.18;
+      pyl.add(crystal, halo, plinth);
+      pyl.userData.material = beaconMat;
+      pyl.position.set(bx, 0, bz);
       mapGroup.add(pyl);
       const bCdRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.4, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       bCdRing.rotation.x = -Math.PI / 2; bCdRing.position.set(bx, 0.24, bz);
       mapGroup.add(bCdRing);
-      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl, cdRing: bCdRing, baseColor: 0xfbbf24 });
+      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl, cdRing: bCdRing, baseColor: 0xfbbf24, baseEmissive: 0xd97706 });
     });
 
     const crateCoords = pickInteractiveCoords(2, placed);
     crateCoords.forEach(([cx, cz], idx) => {
-      const cr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
-      cr.position.set(cx, 0.7, cz); cr.castShadow = true;
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.65, roughness: 0.35, metalness: 0.25 });
+      const cr = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.25, 1.65), crateMat);
+      body.position.y = 0.72;
+      body.castShadow = true;
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 0.45, roughness: 0.3 });
+      const bandA = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.22, 0.24), trimMat);
+      bandA.position.y = 0.72;
+      const bandB = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 1.74), trimMat);
+      bandB.position.y = 0.72;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.22, 6), trimMat);
+      cap.position.y = 1.44;
+      cr.add(body, bandA, bandB, cap);
+      cr.userData.material = crateMat;
+      cr.position.set(cx, 0, cz);
       mapGroup.add(cr);
       const cCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.5, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       cCdRing.rotation.x = -Math.PI / 2; cCdRing.position.set(cx, 0.2, cz);
       mapGroup.add(cCdRing);
-      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr, cdRing: cCdRing, baseColor: 0xf59e0b });
+      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr, cdRing: cCdRing, baseColor: 0x38bdf8, baseEmissive: 0x0369a1 });
     });
   }
 
@@ -1780,7 +1804,7 @@
     const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
     const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
     const dur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
-    document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap }) + ` • ${tStr("match_time")} ${formatMatchDuration(dur)}`;
+    document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap });
     const wds = document.getElementById("wait-duration-select");
     if (wds) {
       wds.value = String(dur);
@@ -2093,10 +2117,18 @@
     }
     return best;
   }
+  function isInteractiveAllowedForRole(it, role) {
+    if (!it) return false;
+    if (it.type === "crate") return role === "hider";
+    if (it.type === "beacon") return role === "seeker";
+    return true;
+  }
   function pickBestInteractive(me, maxDist = 4.6) {
     let best = null, bestD = maxDist;
+    const role = me && me.role ? me.role : "hider";
     for (const it of interactives) {
       if (it.cd > 0) continue;
+      if (!isInteractiveAllowedForRole(it, role)) continue;
       const d = Math.hypot(it.x - me.x, it.z - me.z);
       if (d <= bestD) { bestD = d; best = it; }
     }

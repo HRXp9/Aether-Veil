@@ -144,7 +144,7 @@ html, body, #app, #lobby-screen, #game-screen {
   -webkit-overflow-scrolling: touch !important;
 }
 
-/* v79: iPadOS touch responsiveness for Player Count & Match Time controls */
+/* v80: iPadOS touch responsiveness with compact pill sizing */
 .aether-dd-wrap,
 .aether-dd-wrap * {
   touch-action: manipulation !important;
@@ -155,7 +155,10 @@ html, body, #app, #lobby-screen, #game-screen {
 .gate-dur-select,
 #wait-duration-select,
 .aether-dd-btn {
-  min-height: 36px !important;
+  min-height: 0 !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
   touch-action: manipulation !important;
   cursor: pointer !important;
 }
