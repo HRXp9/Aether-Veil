@@ -1277,7 +1277,7 @@
       const pCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       pCdRing.rotation.x = -Math.PI / 2; pCdRing.position.set(px, 0.32, pz);
       mapGroup.add(pCdRing);
-      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 10, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 20, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
     });
 
     const shrineCoords = pickInteractiveCoords(2, placed);
@@ -2360,48 +2360,51 @@
     joyKnob.style.transform = "translate(0px,0px)";
   }
 
-  // Primary iOS/iPadOS multi-touch path (tracked strictly by touch.identifier)
-  joyZone.addEventListener("touchstart", e => {
-    if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
-    if (state.joy.active && joyMode === "touch") return;
-    const t = e.changedTouches && e.changedTouches[0];
-    if (!t) return;
-    e.preventDefault();
-    joyMode = "touch";
-    joyTouchId = t.identifier;
-    state.joy.active = true;
-    state.joy.pointerId = t.identifier;
-    captureJoyCenter();
-    applyJoyVector(t.clientX, t.clientY);
-  }, { passive: false });
+  // Prefer native Touch Events on touch-capable iPad/iOS devices so pointercancel/capture-loss
+  // from multi-touch camera drags or palm touches cannot drop the joystick grip.
+  const hasTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 
-  document.addEventListener("touchmove", e => {
-    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
-    const touches = e.touches || [];
-    for (let i = 0; i < touches.length; i++) {
-      if (touches[i].identifier === joyTouchId) {
-        e.preventDefault();
-        applyJoyVector(touches[i].clientX, touches[i].clientY);
-        return;
+  if (hasTouchEvents) {
+    joyZone.addEventListener("touchstart", e => {
+      if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+      if (state.joy.active && joyMode === "touch") return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      joyMode = "touch";
+      joyTouchId = t.identifier;
+      state.joy.active = true;
+      state.joy.pointerId = t.identifier;
+      captureJoyCenter();
+      applyJoyVector(t.clientX, t.clientY);
+    }, { passive: false });
+
+    const onTouchMoveGlobal = e => {
+      if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+      const touches = e.touches || [];
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === joyTouchId) {
+          e.preventDefault();
+          applyJoyVector(touches[i].clientX, touches[i].clientY);
+          return;
+        }
       }
-    }
-  }, { passive: false });
+    };
+    document.addEventListener("touchmove", onTouchMoveGlobal, { passive: false });
 
-  const onTouchEndGlobal = e => {
-    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
-    const touches = e.touches || [];
-    for (let i = 0; i < touches.length; i++) {
-      if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
-    }
-    releaseJoy();
-  };
-  document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
-  document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
-
-  // Pointer fallback for non-touch / desktop browsers only
-  const supportsTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
-  if (!supportsTouchEvents) {
+    const onTouchEndGlobal = e => {
+      if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+      const touches = e.touches || [];
+      for (let i = 0; i < touches.length; i++) {
+        if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
+      }
+      releaseJoy();
+    };
+    document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
+    document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
+  } else {
     joyZone.addEventListener("pointerdown", e => {
+      if (e.pointerType === "touch") return;
       if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
       e.preventDefault();
       try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2424,7 +2427,6 @@
     window.addEventListener("pointerup", endPtr);
     window.addEventListener("pointercancel", endPtr);
   }
-
   document.addEventListener("visibilitychange", () => { if (document.hidden) releaseJoy(); });
 
   function spawnAccentRing(x, y, z, colorHex = 0x38bdf8, maxScale = 6.0, duration = 0.6) {
