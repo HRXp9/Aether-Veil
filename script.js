@@ -367,8 +367,20 @@
             target.x = ps.x; target.y = ps.y; target.z = ps.z; target.yaw = ps.yaw || 0;
             target._netInit = true;
           }
-          target.caught = !!ps.caught; target.veilTimer = ps.veilTimer || 0;
+          if (ps.caught) target.caught = true; target.veilTimer = ps.veilTimer || 0;
           if ((ps.scanTimer || 0) > (target.scanTimer || 0)) { target.scanTimer = ps.scanTimer; pulseWaveTimer = 1.35; }
+        }
+      } else if (pkt.kind === "player_caught" && state.match && pkt.payload) {
+        const { roomId, targetId } = pkt.payload;
+        const mCur = state.match;
+        const curRoomId = (mCur.room && mCur.room.id) || state.currentRoomId;
+        if (roomId && curRoomId && roomId !== curRoomId) return;
+        const target = mCur.players.find(pl => pl.id === targetId);
+        if (target && target.role === "hider" && !target.caught) {
+          target.caught = true;
+          playSfx("caught");
+          showBanner(tStr("found_msg", { name: target.name }), 1800);
+          renderResultBoard();
         }
       } else if (pkt.kind === "door_toggle" && pkt.payload) {
         const d = doors.find(x => x.id === pkt.payload.id);
@@ -1985,7 +1997,7 @@
     startBgm(room.id);
     trackPresenceState();
     const humanIds = room.players.filter(p => !p.isBot).map(p => p.id).sort();
-    const isAuthority = !syncMeta && (room.hostId ? room.hostId === clientId : (humanIds.length > 0 && humanIds[0] === clientId));
+    const isAuthority = (!syncMeta || (syncMeta && syncMeta.isReplay)) && (room.hostId ? room.hostId === clientId : (humanIds.length > 0 && humanIds[0] === clientId));
     if (isAuthority) {
       const msPayload = {
         roomId: room.id,
@@ -2864,7 +2876,18 @@
         }
       }
 
-      if (p.role === "hider" && !p.caught && seeker && Math.hypot(p.x - seeker.x, p.z - seeker.z) < 1.45 && Math.abs(p.y - seeker.y) < 2.2) { p.caught = true; playSfx("caught"); showBanner(tStr("found_msg", { name: p.name }), 1800); }
+      if (p.role === "hider" && !p.caught && seeker && Math.hypot(p.x - seeker.x, p.z - seeker.z) < 1.45 && Math.abs(p.y - seeker.y) < 2.2) {
+        p.caught = true;
+        playSfx("caught");
+        showBanner(tStr("found_msg", { name: p.name }), 1800);
+        if (seeker.id === clientId || p.id === clientId) {
+          sendNetPacket("player_caught", {
+            roomId: (m.room && m.room.id) || state.currentRoomId,
+            targetId: p.id,
+            byId: seeker.id
+          });
+        }
+      }
 
       const mesh = playerMeshes.get(p.id);
       if (mesh) {
@@ -3005,13 +3028,16 @@
     const allGate = humans.length > 0 && humans.every(p => m.postGameChoices[p.id] === "gate");
     if (allReplay) {
       const sortedHumanIds = humans.map(p => p.id).sort();
-      if (sortedHumanIds.length === 1 || sortedHumanIds[0] === clientId) {
+      const replayHostId = (m.room && m.room.hostId && humans.some(h => h.id === m.room.hostId))
+        ? m.room.hostId
+        : sortedHumanIds[0];
+      if (humans.length === 1 || replayHostId === clientId) {
         resultOverlay.classList.add("hidden");
         const syncedRoster = m.players.map(p => ({
           id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
         }));
         m.room.players = syncedRoster;
-        startMatch(m.room, { players: syncedRoster });
+        startMatch(m.room, { players: syncedRoster, isReplay: true });
       }
     } else if (allGate) {
       resultOverlay.classList.add("hidden");
