@@ -2754,7 +2754,7 @@
     else { viewRangeRing.visible = false; viewRangeFill.visible = false; }
 
     for (const p of m.players) {
-      p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
+      p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt); if (p._hookLockTimer > 0) p._hookLockTimer = Math.max(0, p._hookLockTimer - dt);
 
       const activeHumans = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
       const isBotHost = activeHumans.length <= 1 || activeHumans[0] === clientId;
@@ -3305,6 +3305,7 @@
   const HOOK_SPEED = 42.0;
   let hookAimActive = false;
   let hookDragged = false;
+  let hookCancelArmed = false;
   let hookAimPointerId = null;
   let hookAimTouchId = null;
   let hookAimStart = { x: 0, y: 0 };
@@ -3410,7 +3411,7 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = "#fde047";
+    ctx.strokeStyle = hookCancelArmed ? "#94a3b8" : "#fde047";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -3500,23 +3501,40 @@
         const dx = me.x - target.x;
         const dz = me.z - target.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 1.8 && activeHook.pullTimer > 0) {
-          const pullSpeed = 22.0;
+        if (dist > 1.9 && activeHook.pullTimer > 0) {
+          const pullSpeed = 19.0;
           const prevX = target.x, prevZ = target.z;
-          target.x += (dx / dist) * Math.min(dist - 1.5, pullSpeed * dt);
-          target.z += (dz / dist) * Math.min(dist - 1.5, pullSpeed * dt);
+          const step = Math.min(dist - 1.65, pullSpeed * dt);
+          const nextX = target.x + (dx / dist) * step;
+          const nextZ = target.z + (dz / dist) * step;
+          target.x = nextX;
+          target.z = nextZ;
           resolveCollisions(target, prevX, prevZ);
+          // Prevent collision pushback from launching the hider backward past their starting spot
+          const movedDistFromSeeker = Math.hypot(target.x - me.x, target.z - me.z);
+          if (movedDistFromSeeker > dist) {
+            target.x = prevX;
+            target.z = prevZ;
+          }
           target.tx = target.x;
           target.tz = target.z;
+          target._hookLockTimer = 0.45;
+          target._lastPktTs = Date.now();
           activeHook.x = target.x;
           activeHook.z = target.z;
           sendNetPacket("player_state", {
             roomId: (m.room && m.room.id) || state.currentRoomId,
             id: target.id, name: target.name, role: target.role,
             x: target.x, y: target.y, z: target.z, yaw: target.yaw,
-            caught: target.caught, veilTimer: target.veilTimer, scanTimer: target.scanTimer
+            caught: target.caught, veilTimer: target.veilTimer, scanTimer: target.scanTimer,
+            hooked: true
           });
         } else {
+          if (target) {
+            target.tx = target.x;
+            target.tz = target.z;
+            target._hookLockTimer = 0.25;
+          }
           activeHook = null;
         }
       }
@@ -3555,14 +3573,31 @@
       drawHookAimReticle();
     };
 
+    const isOverHookButton = (clientX, clientY) => {
+      const rect = hookBtn.getBoundingClientRect();
+      const pad = 12;
+      return (
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad
+      );
+    };
+
     const moveAim = (clientX, clientY) => {
       if (!hookAimActive) return;
       hookAimCurrent = { x: clientX, y: clientY };
       const dx = clientX - hookAimStart.x;
       const dy = clientY - hookAimStart.y;
-      if (Math.hypot(dx, dy) > 12) {
+      const dist = Math.hypot(dx, dy);
+      if (dist > 28) {
         hookDragged = true;
+        hookCancelArmed = false;
         hookAimAngle = screenVectorToWorldYaw(dx, dy);
+      } else if (hookDragged && isOverHookButton(clientX, clientY)) {
+        hookCancelArmed = true;
+      } else if (!isOverHookButton(clientX, clientY) && dist > 14) {
+        hookCancelArmed = false;
       }
       drawHookAimReticle();
     };
@@ -3571,13 +3606,19 @@
       if (!hookAimActive) return;
       const me = getMe();
       const m = state.match;
+      const shouldCancel = !fire || (hookDragged && hookCancelArmed);
       const yaw = hookDragged ? hookAimAngle : getNearestHiderYaw(me, m);
       hookAimActive = false;
       hookDragged = false;
+      hookCancelArmed = false;
       hookAimPointerId = null;
       hookAimTouchId = null;
       drawHookAimReticle();
-      if (fire) fireSeekerHook(yaw);
+      if (!shouldCancel) {
+        fireSeekerHook(yaw);
+      } else if (fire) {
+        showBanner("Hook disarmed", 1200);
+      }
     };
 
     hookBtn.addEventListener("touchstart", e => {
