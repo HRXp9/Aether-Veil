@@ -3205,9 +3205,20 @@
       updateInteractivesCooldownVisuals(dt);
       if (state.screen === "lobby") drawLobbyValley();
       else updateMatch(dt);
-      if (renderer && scene && camera) renderer.render(scene, camera);
+      if (renderer && scene && camera) {
+        if (renderer.domElement && renderer.domElement.parentElement !== mount) {
+          const mountEl = document.getElementById("three-mount");
+          if (mountEl && renderer.domElement.parentElement !== mountEl) {
+            mountEl.appendChild(renderer.domElement);
+          }
+        }
+        renderer.render(scene, camera);
+      }
     } catch (err) {
       console.error("[AetherVeil loop error]", err);
+      if (typeof showBanner === "function") {
+        showBanner("Render error: " + (err && err.message ? err.message : String(err)), 4500);
+      }
     }
     requestAnimationFrame(loop);
   }
