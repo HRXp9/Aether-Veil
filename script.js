@@ -3159,34 +3159,53 @@
 
   let lastTs = performance.now();
   
-  function updateInteractivesCooldownVisuals(dt) {
+  function updateInteractivesCooldownVisuals(dt = 0.016) {
     for (const it of interactives) {
       if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
       const onCd = it.cd > 0;
       const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
-      const shrineMat = (it.mesh && (it.mesh.material || (it.mesh.userData && it.mesh.userData.material))) || null;
-      if (it.mesh && shrineMat) {
-        if (onCd) {
-          shrineMat.color.setHex(0x475569);
-          if (shrineMat.emissive) {
-            shrineMat.emissive.setHex(0x1f2937);
-            shrineMat.emissiveIntensity = 0.15;
+      const mats = [];
+      if (it.mesh) {
+        if (it.mesh.material) mats.push(it.mesh.material);
+        if (it.mesh.userData && it.mesh.userData.material) mats.push(it.mesh.userData.material);
+        if (it.mesh.children && it.mesh.children.length) {
+          for (const ch of it.mesh.children) {
+            if (ch && ch.material) mats.push(ch.material);
           }
-          if (it.type === "portal") it.mesh.scale.set(0.72, 0.72, 0.72);
-          else if (it.type === "beacon") it.mesh.scale.set(0.62, 0.62, 0.62);
-          else if (it.type === "crate") it.mesh.scale.set(0.88, 0.52, 0.88);
-          else if (it.type === "shrine") it.mesh.scale.set(0.85, 0.65, 0.85);
-        } else {
-          if (it.baseColor) shrineMat.color.setHex(it.baseColor);
-          if (it.mesh.material.emissive && it.baseEmissive) {
-            shrineMat.emissive.setHex(it.baseEmissive);
-            shrineMat.emissiveIntensity = 0.7;
+        }
+      }
+      if (mats.length) {
+        for (const m of mats) {
+          if (!m) continue;
+          if (onCd) {
+            if (m.color) m.color.setHex(0x475569);
+            if (m.emissive) {
+              m.emissive.setHex(0x1f2937);
+              m.emissiveIntensity = 0.15;
+            }
+          } else {
+            if (m.color && it.baseColor) m.color.setHex(it.baseColor);
+            if (m.emissive && it.baseEmissive) {
+              m.emissive.setHex(it.baseEmissive);
+              m.emissiveIntensity = 0.7;
+            }
           }
-          it.mesh.scale.set(1, 1, 1);
+        }
+        if (it.mesh) {
+          if (onCd) {
+            if (it.type === "portal") it.mesh.scale.set(0.72, 0.72, 0.72);
+            else if (it.type === "beacon") it.mesh.scale.set(0.62, 0.62, 0.62);
+            else if (it.type === "crate") it.mesh.scale.set(0.88, 0.52, 0.88);
+            else if (it.type === "shrine") it.mesh.scale.set(0.85, 0.65, 0.85);
+          } else {
+            it.mesh.scale.set(1, 1, 1);
+          }
         }
       }
       if (it.coreMesh && it.coreMesh.material) {
-        it.coreMesh.material.color.setHex(onCd ? 0x64748b : (it.baseCoreColor || 0x38bdf8));
+        if (it.coreMesh.material.color) {
+          it.coreMesh.material.color.setHex(onCd ? 0x64748b : (it.baseCoreColor || 0x38bdf8));
+        }
         it.coreMesh.material.opacity = onCd ? 0.18 : 0.45;
       }
       if (it.cdRing && it.cdRing.material) {
