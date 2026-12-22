@@ -2268,7 +2268,7 @@
     e.preventDefault();
   }
   document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
-  bindHudTap(document.getElementById("btn-lobby-lock"), toggleTouchLock);
+
 
   bindHudTap(document.getElementById("btn-lobby-fs"), toggleFullscreen);
   let inputFocusGuardUntil = 0;
