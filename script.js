@@ -2617,18 +2617,48 @@
 
   function updateOccluders(me, dt) {
     if (!me) return;
+    const camX = camera.position.x, camY = camera.position.y, camZ = camera.position.z;
     for (const o of occluders) {
-      let target = 1;
-      const dist = Math.hypot(me.x - o.cx, me.z - o.cz);
-      const betweenCam = (me.z < o.cz + 1.5 && camera.position.z > o.cz - 1.5) || (me.y < o.topY - 0.5 && dist < o.radius * 0.85);
-      if (dist < o.radius && betweenCam) target = 0.22;
-      for (const m of o.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 10); }
+      let target = 1.0;
+      if (me) {
+        const dx = me.x - camX, dz = me.z - camZ;
+        const segLenSq = dx * dx + dz * dz;
+        let t = 0;
+        if (segLenSq > 0.0001) {
+          t = Math.max(0, Math.min(1, ((o.cx - camX) * dx + (o.cz - camZ) * dz) / segLenSq));
+        }
+        const closestX = camX + t * dx;
+        const closestZ = camZ + t * dz;
+        const distToRay = Math.hypot(o.cx - closestX, o.cz - closestZ);
+        const occRadius = Math.max(2.6, (o.radius || 5) * 0.52);
+        const inFrontOfPlayer = t > 0.05 && t < 0.98;
+        const heightBlocks = (me.y + 1.8) < (o.topY || 12) && camY > (me.y + 0.5);
+        if (distToRay < occRadius && inFrontOfPlayer && heightBlocks) {
+          target = 0.22;
+        }
+      }
+      for (const m of o.mats) {
+        m.transparent = true;
+        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
+      }
     }
     for (const st of stairOccludeMats) {
-      const dist = Math.hypot(me.x - st.cx, me.z - st.cz);
-      const blocking = dist < 5.6 && ((me.z < st.cz + 2.4 && camera.position.z > st.cz - 2.4) || (me.y < st.yTop - 0.4 && me.y >= st.yBottom - 0.8));
-      const target = blocking ? 0.24 : 1.0;
-      for (const m of st.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 11); }
+      let target = 1.0;
+      if (me) {
+        const dx = me.x - camX, dz = me.z - camZ;
+        const segLenSq = dx * dx + dz * dz;
+        let t = 0;
+        if (segLenSq > 0.0001) {
+          t = Math.max(0, Math.min(1, ((st.cx - camX) * dx + (st.cz - camZ) * dz) / segLenSq));
+        }
+        const distToRay = Math.hypot(st.cx - (camX + t * dx), st.cz - (camZ + t * dz));
+        const blocking = distToRay < 3.4 && t > 0.05 && t < 0.98 && (me.y < st.yTop - 0.3 && me.y >= st.yBottom - 1.0);
+        if (blocking) target = 0.24;
+      }
+      for (const m of st.mats) {
+        m.transparent = true;
+        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
+      }
     }
   }
 
@@ -2725,6 +2755,17 @@
 
     for (const p of m.players) {
       p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
+      if (p.role === "seeker" && !p.caught) {
+        p._echoTimer = (p._echoTimer || 22) - dt;
+        if (p._echoTimer <= 0) {
+          p._echoTimer = 22;
+          p.scanTimer = Math.max(p.scanTimer, 2.4);
+          pulseWaveTimer = Math.max(pulseWaveTimer, 1.15);
+          if (p.id === clientId && typeof showBanner === "function") {
+            showBanner("Hunter Echo Ping — Hiders revealed briefly!", 2600);
+          }
+        }
+      }
       const activeHumans = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
       const isBotHost = activeHumans.length <= 1 || activeHumans[0] === clientId;
       const botSyncFresh = p.isBot && (Date.now() - (p._lastBotSyncMs || 0) < 1800);
@@ -3036,7 +3077,15 @@
       document.getElementById("jump-sub").textContent = me.y > 6 ? tStr("tower") : (me.grounded ? tStr("roof") : tStr("air"));
     }
 
-    if (state.cameraMode === "follow" && me) {
+    playerMeshes.forEach(mesh => {
+        if (mesh && mesh.userData && mesh.userData.nameSprite) {
+          const isStill = state.cameraMode === "still";
+          const targetScale = isStill ? 3.2 : 1.0;
+          const sp = mesh.userData.nameSprite;
+          if (sp.scale) sp.scale.set(targetScale * 7.6, targetScale * 1.9, 1);
+        }
+      });
+      if (state.cameraMode === "follow" && me) {
       camera.position.lerp(new THREE.Vector3(me.x * 0.72, me.y + 19, me.z * 0.72 + 23), Math.min(1, dt * 6));
       camera.lookAt(me.x * 0.55, me.y + 1.5, me.z * 0.55);
     } else {
