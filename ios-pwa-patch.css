@@ -143,3 +143,19 @@ html, body, #app, #lobby-screen, #game-screen {
   touch-action: pan-y !important;
   -webkit-overflow-scrolling: touch !important;
 }
+
+/* v79: iPadOS touch responsiveness for Player Count & Match Time controls */
+.aether-dd-wrap,
+.aether-dd-wrap * {
+  touch-action: manipulation !important;
+  -webkit-tap-highlight-color: rgba(56, 189, 248, 0.25) !important;
+  pointer-events: auto !important;
+}
+.gate-cap-select,
+.gate-dur-select,
+#wait-duration-select,
+.aether-dd-btn {
+  min-height: 36px !important;
+  touch-action: manipulation !important;
+  cursor: pointer !important;
+}

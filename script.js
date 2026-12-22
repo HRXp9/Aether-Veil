@@ -565,7 +565,7 @@
       hidden_suffix: "Hidden",
       floor_ground: "G", floor_level: "F{n}", floor_roof: "R",
       enter_gate: "Enter Gate", gate_sealed: "Gate Sealed",
-      wait_subtitle: "Heroes Assembled: {n}/{max} — Auto-starts when full.",
+      wait_subtitle: "Heroes Assembled: {n}/{max}",
       slot_label: "Slot {n}", empty_slot: "Empty", spirit_tag: " (Spirit)",
       match_hint: "{room}: Open doors to enter houses; use interior stairs for upper storeys!",
       door_walk_hint: "Walk up to a ground door to open/close it.",
@@ -611,7 +611,7 @@
       hidden_suffix: "未尋獲",
       floor_ground: "1F", floor_level: "{n}F", floor_roof: "頂樓",
       enter_gate: "進入傳送門", gate_sealed: "已滿員",
-      wait_subtitle: "已集結 {n}/{max} 位勇者 — 滿員自動開始。",
+      wait_subtitle: "已集結 {n}/{max} 位勇者",
       slot_label: "席次 {n}", empty_slot: "空缺", spirit_tag: " (靈魂)",
       match_hint: "{room}：開門進入房屋，走室內樓梯前往樓層！",
       door_walk_hint: "靠近一樓大門即可開關。",
@@ -1282,7 +1282,7 @@
 
     const shrineCoords = pickInteractiveCoords(2, placed);
     shrineCoords.forEach(([sx, sz], idx) => {
-      const shrineMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 });
+      const shrineMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0284c7, emissiveIntensity: 0.85 });
       const base = new THREE.Group();
       const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.85, 12), shrineMat);
       topCone.rotation.x = Math.PI;
@@ -1300,7 +1300,7 @@
       const sCdRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       sCdRing.rotation.x = -Math.PI / 2; sCdRing.position.set(sx, 0.22, sz);
       mapGroup.add(sCdRing);
-      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base, cdRing: sCdRing, baseColor: 0x34d399, baseEmissive: 0x059669 });
+      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base, cdRing: sCdRing, baseColor: 0x22d3ee, baseEmissive: 0x0284c7 });
     });
 
     const beaconCoords = pickInteractiveCoords(1, placed);
@@ -2124,7 +2124,7 @@
       } else if (inter.type === "shrine") {
         me.skillCd = Math.max(0, me.skillCd - 4.5);
         me.dashCd = Math.max(0, me.dashCd - 1.5);
-        spawnAccentRing(me.x, me.y, me.z, 0x34d399, 4.2, 0.5);
+        spawnAccentRing(me.x, me.y, me.z, 0x22d3ee, 4.2, 0.5);
         playSfx("skill");
         showBanner(tStr("shrine_used"), 3400);
       } else if (inter.type === "beacon") {
