@@ -376,18 +376,11 @@
         const curRoomId = (mCur.room && mCur.room.id) || state.currentRoomId;
         if (roomId && curRoomId && roomId !== curRoomId) return;
         const target = mCur.players.find(pl => pl.id === targetId);
-        if (target && target.role === "hider") {
-          const wasCaught = !!target.caught;
+        if (target && target.role === "hider" && !target.caught) {
           target.caught = true;
-          const mesh = playerMeshes.get(target.id);
-          if (mesh && mesh.userData && mesh.userData.caughtRing) {
-            mesh.userData.caughtRing.visible = true;
-          }
-          if (!wasCaught) {
-            playSfx("caught");
-            showBanner(tStr("found_msg", { name: target.name }), 1800);
-          }
-          if (mCur.ended) renderResultBoard();
+          playSfx("caught");
+          showBanner(tStr("found_msg", { name: target.name }), 1800);
+          renderResultBoard();
         }
       } else if (pkt.kind === "door_toggle" && pkt.payload) {
         const d = doors.find(x => x.id === pkt.payload.id);
@@ -546,7 +539,6 @@
     if (refreshBtn) {
       refreshBtn.addEventListener("click", () => refreshLobbyNow(true));
     }
-
     setPartyCode(partyCode, true);
   }
 
@@ -1267,44 +1259,1398 @@
 
   function randomizeMatchInteractives(themeId) {
     for (const it of interactives) {
-      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
-      const onCd = it.cd > 0;
-      const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
-      if (it.mesh && it.mesh.material) {
-        if (onCd) {
-          it.mesh.material.color.setHex(0x475569);
-          if (it.mesh.material.emissive) {
-            it.mesh.material.emissive.setHex(0x1f2937);
-            it.mesh.material.emissiveIntensity = 0.15;
-          }
-          if (it.type === "portal") {
-            it.mesh.scale.set(0.72, 0.72, 0.72);
-          } else if (it.type === "beacon") {
-            it.mesh.scale.set(0.62, 0.62, 0.62);
-          } else if (it.type === "crate") {
-            it.mesh.scale.set(0.88, 0.52, 0.88);
-          } else if (it.type === "shrine") {
-            it.mesh.scale.set(0.85, 0.65, 0.85);
-          }
-        } else {
-          if (it.baseColor) it.mesh.material.color.setHex(it.baseColor);
-          if (it.mesh.material.emissive && it.baseEmissive) {
-            it.mesh.material.emissive.setHex(it.baseEmissive);
-            it.mesh.material.emissiveIntensity = 0.7;
-          }
-          it.mesh.scale.set(1, 1, 1);
-        }
-      }
-      if (it.coreMesh && it.coreMesh.material) {
-        it.coreMesh.material.color.setHex(onCd ? 0x64748b : (it.baseCoreColor || 0x38bdf8));
-        it.coreMesh.material.opacity = onCd ? 0.18 : 0.45;
-      }
-      if (it.cdRing && it.cdRing.material) {
-        it.cdRing.material.opacity = onCd ? (0.35 + 0.45 * ratio) : 0;
-        const s = onCd ? (0.75 + 0.45 * ratio) : 0.5;
-        it.cdRing.scale.set(s, s, 1);
+      if (it.mesh) mapGroup.remove(it.mesh);
+      if (it.coreMesh) mapGroup.remove(it.coreMesh);
+      if (it.cdRing) mapGroup.remove(it.cdRing);
+    }
+    interactives = [];
+    const placed = [];
+
+    const portalCoords = pickInteractiveCoords(2, placed);
+    portalCoords.forEach(([px, pz], idx) => {
+      const other = portalCoords[1 - idx];
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.18, 10, 28), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+      ring.rotation.x = Math.PI / 2; ring.position.set(px, 0.25, pz);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }));
+      core.position.set(px, 0.18, pz);
+      mapGroup.add(ring, core);
+      const pCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      pCdRing.rotation.x = -Math.PI / 2; pCdRing.position.set(px, 0.32, pz);
+      mapGroup.add(pCdRing);
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 10, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
+    });
+
+    const shrineCoords = pickInteractiveCoords(2, placed);
+    shrineCoords.forEach(([sx, sz], idx) => {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 }));
+      base.position.set(sx, 0.65, sz); base.castShadow = true;
+      mapGroup.add(base);
+      const sCdRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      sCdRing.rotation.x = -Math.PI / 2; sCdRing.position.set(sx, 0.22, sz);
+      mapGroup.add(sCdRing);
+      interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base, cdRing: sCdRing, baseColor: 0x34d399, baseEmissive: 0x059669 });
+    });
+
+    const beaconCoords = pickInteractiveCoords(1, placed);
+    beaconCoords.forEach(([bx, bz], idx) => {
+      const pyl = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      pyl.position.set(bx, 1.5, bz);
+      mapGroup.add(pyl);
+      const bCdRing = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.4, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      bCdRing.rotation.x = -Math.PI / 2; bCdRing.position.set(bx, 0.24, bz);
+      mapGroup.add(bCdRing);
+      interactives.push({ id: `beacon_${themeId}_${idx}`, type: "beacon", x: bx, z: bz, cd: 0, maxCd: 18, mesh: pyl, cdRing: bCdRing, baseColor: 0xfbbf24 });
+    });
+
+    const crateCoords = pickInteractiveCoords(2, placed);
+    crateCoords.forEach(([cx, cz], idx) => {
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.7), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 }));
+      cr.position.set(cx, 0.7, cz); cr.castShadow = true;
+      mapGroup.add(cr);
+      const cCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.5, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
+      cCdRing.rotation.x = -Math.PI / 2; cCdRing.position.set(cx, 0.2, cz);
+      mapGroup.add(cCdRing);
+      interactives.push({ id: `crate_${themeId}_${idx}`, type: "crate", x: cx, z: cz, cd: 0, maxCd: 10, mesh: cr, cdRing: cCdRing, baseColor: 0xf59e0b });
+    });
+  }
+
+  function pointInRect(x, z, r) { return x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ; }
+  function getHouseIndex(x, z) { return houseZones.findIndex(h => pointInRect(x, z, h)); }
+
+  function segmentIntersectsRect(x1, z1, x2, z2, r) {
+    const steps = 10;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = x1 + (x2 - x1) * t, sz = z1 + (z2 - z1) * t;
+      if (sx >= r.minX && sx <= r.maxX && sz >= r.minZ && sz <= r.maxZ) return true;
+    }
+    return false;
+  }
+  function hasLineOfSight(seeker, target) {
+    if (!seeker || !target) return true;
+    const sHouse = getHouseIndex(seeker.x, seeker.z);
+    const tHouse = getHouseIndex(target.x, target.z);
+    if (tHouse !== -1 && tHouse !== sHouse) return false;
+    for (const c of wallColliders) {
+      if (!c.blocksLOS) continue;
+      if (target.y >= c.topY - 0.25 && seeker.y >= c.topY - 0.25) continue;
+      if (segmentIntersectsRect(seeker.x, seeker.z, target.x, target.z, c)) return false;
+    }
+    return true;
+  }
+
+  const viewRangeRing = new THREE.Mesh(new THREE.RingGeometry(SEEKER_VIEW_RANGE - 0.22, SEEKER_VIEW_RANGE + 0.22, 72), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.62 }));
+  viewRangeRing.rotation.x = -Math.PI / 2; viewRangeRing.visible = false; scene.add(viewRangeRing);
+  const viewRangeFill = new THREE.Mesh(new THREE.CircleGeometry(SEEKER_VIEW_RANGE, 72), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.11 }));
+  viewRangeFill.rotation.x = -Math.PI / 2; viewRangeFill.visible = false; scene.add(viewRangeFill);
+  const pulseWaveRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.45, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
+  pulseWaveRing.rotation.x = -Math.PI / 2; pulseWaveRing.visible = false; scene.add(pulseWaveRing);
+  let pulseWaveTimer = 0;
+  const revealMarkers = new Map();
+  function setRevealMarker(playerId, pos, active) {
+    let m = revealMarkers.get(playerId);
+    if (!m) {
+      m = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 4), new THREE.MeshBasicMaterial({ color: 0xff2d8f }));
+      m.rotation.x = Math.PI;
+      scene.add(m);
+      revealMarkers.set(playerId, m);
+    }
+    m.visible = !!active;
+    if (active && pos) {
+      m.position.set(pos.x, pos.y + 3.9, pos.z);
+      m.rotation.y += 0.12;
+    }
+  }
+
+  function createHeroMesh(preset, isSeeker, playerName = "Player") {
+    const g = new THREE.Group();
+    const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
+    const baseEmissiveIntensity = 0.35;
+    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.36, metalness: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.72 });
+    const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.68, side: THREE.DoubleSide });
+    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.55 });
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.3, 10), armorMat); torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
+    const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
+    g.add(nameSprite);
+    if (isSeeker) {
+      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hL.position.set(-0.42, 3.05, 0); hL.rotation.z = 0.32;
+      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hR.position.set(0.42, 3.05, 0); hR.rotation.z = -0.32;
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.set(0, 3.72, 0);
+      const auraRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 32), new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+      auraRing.rotation.x = -Math.PI / 2; auraRing.position.set(0, 0.14, 0);
+      g.add(hL, hR, beacon, auraRing);
+      g.userData.seekerAura = auraRing;
+    } else {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 8, 24), trimMat); halo.position.set(0, 2.88, -0.08); g.add(halo);
+      const caughtRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.65, 28), new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
+      caughtRing.rotation.x = -Math.PI / 2; caughtRing.position.set(0, 0.14, 0); caughtRing.visible = false;
+      g.add(caughtRing);
+      g.userData.caughtRing = caughtRing;
+      const caughtPin = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
+      caughtPin.position.set(0, 3.65, 0); caughtPin.visible = false;
+      g.add(caughtPin);
+      g.userData.caughtPin = caughtPin;
+
+    }
+    [armorMat, trimMat, capeMat, hairMat].forEach(m => {
+      m.userData = { baseEmissive: m.emissive ? m.emissive.getHex() : 0x000000, baseEmissiveIntensity: m.emissiveIntensity ?? 0 };
+    });
+
+    g.userData.nameSprite = nameSprite;
+    g.userData.presetHex = preset.labelHex;
+    g.userData.isSeeker = isSeeker;
+    g.userData.playerName = playerName;
+    g.userData.lastCaughtState = false;
+    g.userData.materials = [armorMat, trimMat, capeMat, hairMat];
+    return g;
+  }
+
+  const playerMeshes = new Map();
+  function rebuildPlayerMeshes() {
+    playerMeshes.forEach(m => scene.remove(m)); playerMeshes.clear();
+    if (!state.match) return;
+    state.match.players.forEach((p, idx) => { const mesh = createHeroMesh(HERO_PRESETS[idx % HERO_PRESETS.length], p.role === "seeker", p.name); scene.add(mesh); playerMeshes.set(p.id, mesh); });
+  }
+
+  function getClaimedSeekerId() {
+    if (state.currentRoomId) {
+      const r = state.rooms.find(x => x.id === state.currentRoomId);
+      if (r) {
+        const p = r.players.find(pl => !pl.isBot && pl.preferredRole === "seeker" && pl.id !== clientId);
+        if (p) return p.id;
+        if (r.seekerTakenBy && r.seekerTakenBy !== clientId) return r.seekerTakenBy;
       }
     }
+    for (const r of state.rooms) {
+      const p = r.players.find(pl => !pl.isBot && pl.preferredRole === "seeker" && pl.id !== clientId);
+      if (p) return p.id;
+    }
+    return null;
+  }
+  function syncRoleButtons() {
+    const claimedByOther = getClaimedSeekerId();
+    if (claimedByOther && state.preferredRole === "seeker") {
+      state.preferredRole = "auto";
+    }
+    document.querySelectorAll(".role-pill").forEach(btn => {
+      const isSeekerBtn = btn.dataset.role === "seeker";
+      const locked = isSeekerBtn && Boolean(claimedByOther);
+      btn.disabled = locked;
+      btn.style.opacity = locked ? "0.42" : "";
+      btn.style.pointerEvents = locked ? "none" : "";
+      btn.classList.toggle("active", btn.dataset.role === state.preferredRole);
+    });
+  }
+  document.querySelectorAll(".role-pill").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.disabled) return;
+    state.preferredRole = btn.dataset.role;
+    syncRoleButtons();
+    trackPresenceState();
+    broadcastRooms();
+    playSfx("click");
+  }));
+  async function lockLandscape() {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock("landscape").catch(() => {});
+      }
+    } catch (_) {}
+  }
+  function checkOrientation() {
+    const active = document.activeElement;
+    if (Date.now() < inputFocusGuardUntil) return;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    rotateHint.classList.toggle("hidden", !isPortrait);
+  }
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+  }
+
+  let openDdMenu = null;
+  function closeCustomDropdown() {
+    if (openDdMenu && openDdMenu.parentNode) openDdMenu.parentNode.removeChild(openDdMenu);
+    openDdMenu = null;
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (openDdMenu && !openDdMenu.contains(e.target) && !e.target.closest(".aether-dd-btn")) {
+      closeCustomDropdown();
+    }
+  });
+  function mountThemedSelect(selectEl, options, onChange) {
+    if (!selectEl) return;
+    selectEl.style.display = "none";
+    const wrap = document.createElement("span");
+    wrap.className = "aether-dd-wrap";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "aether-dd-btn";
+    const syncLabel = () => {
+      const cur = options.find(o => String(o[0]) === String(selectEl.value)) || options[0];
+      btn.textContent = cur ? cur[1] : selectEl.value;
+    };
+    syncLabel();
+    btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); });
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const wasSame = openDdMenu && openDdMenu.dataset.ownerId === btn.dataset.ddKey;
+      closeCustomDropdown();
+      if (wasSame) return;
+      const rect = btn.getBoundingClientRect();
+      const menu = document.createElement("div");
+      menu.className = "aether-dd-menu";
+      menu.dataset.ownerId = btn.dataset.ddKey || String(Math.random());
+      options.forEach(([val, lbl]) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "aether-dd-item" + (String(val) === String(selectEl.value) ? " active" : "");
+        item.textContent = lbl;
+        item.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectEl.value = String(val);
+          syncLabel();
+          closeCustomDropdown();
+          onChange(val);
+        });
+        menu.appendChild(item);
+      });
+      document.body.appendChild(menu);
+      const top = Math.min(window.innerHeight - menu.offsetHeight - 8, rect.bottom + 4);
+      const left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, rect.left));
+      menu.style.top = top + "px";
+      menu.style.left = left + "px";
+      openDdMenu = menu;
+    });
+    wrap.appendChild(btn);
+    selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+  }
+  function renderLobby() {
+    if (state.currentRoomId) { const r = state.rooms.find(x => x.id === state.currentRoomId); if (r && Array.isArray(r.players)) ensureUniquePlayerNames(r.players); }
+    if (openDdMenu) return;
+    const _act = document.activeElement;
+    if (_act && (_act.id === "player-name" || _act.id === "room-id-input")) return;
+    if (Date.now() < inputFocusGuardUntil) return;
+    roomsGrid.innerHTML = "";
+    state.rooms.forEach(room => {
+      const card = document.createElement("article"); card.className = "gate-card";
+      const count = room.players.length;
+      const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+      const canSetCap = count === 0 || room.hostId === clientId;
+      const bars = Array.from({ length: cap }, (_, i) => `<div class="slot-bar ${i < count ? "filled" : ""}"></div>`).join("");
+      const realmIcon = room.id === 1 ? "🕯️" : (room.id === 2 ? "🌸" : "⚡");
+      const dur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
+      const capSelect = `<select class="gate-cap-select" aria-label="Max players" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:6px;">` +
+        [2, 3, 4].map(n => `<option value="${n}" ${n === cap ? "selected" : ""}>${n}P</option>`).join("") +
+        `</select>`;
+      const durSelect = `<select class="gate-dur-select" aria-label="Match duration" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:4px;">` +
+        [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]].map(([v, lbl]) => `<option value="${v}" ${v === dur ? "selected" : ""}>${lbl}</option>`).join("") +
+        `</select>`;
+      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}${durSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}><span>${realmIcon}</span> ${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
+      const sel = card.querySelector(".gate-cap-select");
+      if (sel) {
+        sel.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          const chosen = Math.max(2, Math.min(MAX_PLAYERS, parseInt(sel.value, 10) || 4));
+          room.maxPlayers = chosen;
+          room._capTs = Date.now();
+          if (!room.hostId) room.hostId = clientId;
+          trackPresenceState();
+          broadcastRooms();
+          renderLobby();
+        });
+      }
+      const dsel = card.querySelector(".gate-dur-select");
+      if (dsel) {
+        dsel.addEventListener("change", (ev) => {
+          ev.stopPropagation();
+          room.matchDuration = parseInt(dsel.value, 10);
+          if (!room.hostId) room.hostId = clientId;
+          broadcastRooms();
+          renderLobby();
+        });
+      }
+      const capOpts = [[2, "2P"], [3, "3P"], [4, "4P"]];
+      const durOpts = [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]];
+      if (sel && !sel.disabled) mountThemedSelect(sel, capOpts, (v) => {
+        room.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, parseInt(v, 10) || 4));
+        room._capTs = Date.now();
+        if (!room.hostId) room.hostId = clientId;
+        trackPresenceState();
+        broadcastRooms();
+        renderLobby();
+      });
+      if (dsel && !dsel.disabled) mountThemedSelect(dsel, durOpts, (v) => {
+        room.matchDuration = parseInt(v, 10);
+        room._durTs = Date.now();
+        if (!room.hostId) room.hostId = clientId;
+        broadcastRooms();
+        renderLobby();
+      });
+      card.querySelector(".enter-btn").addEventListener("click", () => joinRoom(room.id));
+      roomsGrid.appendChild(card);
+    });
+  }
+
+  function serializeRooms() {
+    return state.rooms.map(r => ({
+      id: r.id,
+      status: r.status,
+      maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)),
+      capTs: r._capTs || 0,
+      matchDuration: (typeof r.matchDuration === "number") ? r.matchDuration : MATCH_DURATION,
+      durTs: r._durTs || 0,
+      hostId: r.hostId || null,
+      seekerTakenBy: r.seekerTakenBy || null,
+      players: r.players.map(p => ({
+        id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: p.ts || Date.now()
+      }))
+    }));
+  }
+  function applyRemoteRooms(remoteRooms) {
+    if (!Array.isArray(remoteRooms)) return;
+    const now = Date.now();
+    remoteRooms.forEach(rr => {
+      const local = state.rooms.find(r => r.id === rr.id);
+      if (!local) return;
+      const merged = new Map();
+      local.players.forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
+      (rr.players || []).forEach(p => { if (now - (p.ts || now) < 25000 || p.id === clientId) merged.set(p.id, p); });
+      if (typeof rr.maxPlayers === "number") {
+        const remCapTs = rr.capTs || rr.ts || 0;
+        const locCapTs = local._capTs || 0;
+        if (remCapTs >= locCapTs || local._capTs === undefined) {
+          local.maxPlayers = Math.max(2, Math.min(MAX_PLAYERS, rr.maxPlayers));
+          local._capTs = remCapTs;
+        }
+      }
+      if (typeof rr.matchDuration === "number") {
+        const remTs = rr.durTs || rr.ts || 0;
+        const locTs = local._durTs || 0;
+        if (remTs >= locTs || local._durTs === undefined) {
+          local.matchDuration = rr.matchDuration;
+          local._durTs = remTs;
+        }
+      }
+      if (rr.hostId) local.hostId = rr.hostId;
+      if (rr.seekerTakenBy) local.seekerTakenBy = rr.seekerTakenBy;
+      const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(local.maxPlayers) || MAX_PLAYERS));
+      const allMerged = Array.from(merged.values());
+      const mHumans = allMerged.filter(p => !p.isBot).sort((a, b) => String(a.id).localeCompare(String(b.id))).slice(0, cap);
+      const mBots = allMerged.filter(p => p.isBot).slice(0, Math.max(0, cap - mHumans.length));
+      local.players = mHumans.concat(mBots).slice(0, cap);
+      if (rr.status === "playing" && local.players.length >= cap) local.status = "playing";
+      else if (rr.status === "waiting" || local.players.length < cap) local.status = "waiting";
+    });
+    if (state.screen === "lobby") renderLobby();
+    if (state.currentRoomId) {
+      syncWaitingOverlay();
+      // Auto-start disabled: host manually triggers Start Match.
+    }
+  }
+  function broadcastRooms() {
+    const payload = { type: "rooms_sync", party: partyCode, sender: clientId, ts: Date.now(), rooms: serializeRooms() };
+    if (channel) channel.postMessage(payload);
+    try { localStorage.setItem(SYNC_STORAGE_KEY + "_" + partyCode, JSON.stringify(payload)); } catch (_) {}
+    sendNetPacket("rooms_sync", { rooms: payload.rooms });
+  }
+  if (channel) channel.onmessage = ev => {
+    if (ev.data && ev.data.type === "net_pkt") handleNetPacket(ev.data.raw);
+    if (ev.data && ev.data.type === "rooms_sync" && ev.data.party === partyCode && ev.data.sender !== clientId) {
+      applyRemoteRooms(ev.data.rooms);
+    }
+  };
+  window.addEventListener("storage", ev => {
+    if (ev.key === SYNC_STORAGE_KEY + "_" + partyCode && ev.newValue) {
+      try { const data = JSON.parse(ev.newValue); if (data.sender !== clientId) applyRemoteRooms(data.rooms); } catch (_) {}
+    }
+    if (ev.key === SYNC_STORAGE_KEY + "_pkt_" + partyCode && ev.newValue) handleNetPacket(ev.newValue);
+  });
+  function refreshLobbyNow(showFeedback = false) {
+    if (showFeedback) {
+      showBanner("Reconnecting to gate...", 1400);
+      playSfx("click");
+      if (hasValidSupabaseConfig()) {
+        try {
+          connectSupabaseRoom(partyCode);
+        } catch (_) {}
+      }
+    } else if (roomChannel && supaOnline) {
+      try { syncLobbyFromPresence(roomChannel.presenceState()); } catch (_) {}
+    }
+    try {
+      const raw = localStorage.getItem(SYNC_STORAGE_KEY + "_" + partyCode);
+      if (raw) { const data = JSON.parse(raw); if (data.sender !== clientId) applyRemoteRooms(data.rooms); }
+    } catch (_) {}
+    if (state.currentRoomId) {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      const me = room && room.players.find(p => p.id === clientId);
+      if (me) me.ts = Date.now();
+      if (showFeedback) broadcastRooms();
+      syncWaitingOverlay();
+    }
+    if (state.screen === "lobby") renderLobby();
+  }
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    if (state.screen !== "lobby") return;
+    if (roomChannel && supaOnline) {
+      try { syncLobbyFromPresence(roomChannel.presenceState()); } catch (_) {}
+    }
+    try {
+      const raw = localStorage.getItem(SYNC_STORAGE_KEY + "_" + partyCode);
+      if (raw) { const data = JSON.parse(raw); if (data.sender !== clientId) applyRemoteRooms(data.rooms); }
+    } catch (_) {}
+  }, 5000);
+
+  function joinRoom(roomId) {
+    state.playerName = (nameInput.value || "Player 1").trim() || "Player 1";
+    state.currentRoomId = roomId;
+    state.joinedRoomAt = Date.now();
+    state.rooms.forEach(r => { r.players = r.players.filter(p => p.id !== clientId); });
+    const room = state.rooms.find(r => r.id === roomId); if (!room) return;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    if (room.players.length === 0 || !room.hostId) room.hostId = clientId;
+    if (state.preferredRole === "seeker" && (!room.seekerTakenBy || room.seekerTakenBy === clientId)) room.seekerTakenBy = clientId;
+    if (room.players.length < cap) room.players.push({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, joinedAt: state.joinedRoomAt || Date.now(), ts: Date.now() });
+    const chosenDur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
+    room.matchDuration = chosenDur;
+    room._localDurTs = Date.now();
+    document.getElementById("hud-room-name").textContent = room.name;
+    const hudTimerEl = document.getElementById("hud-timer");
+    if (hudTimerEl) {
+      hudTimerEl.textContent = chosenDur === 0 ? "∞" : `${String(Math.floor(chosenDur / 60)).padStart(2, "0")}:${String(Math.floor(chosenDur % 60)).padStart(2, "0")}`;
+    }
+    buildThemeMap(room.id);
+    trackPresenceState(); broadcastRooms(); switchScreen("game"); playSfx("click");
+    showWaiting(room);
+  }
+
+  function fillRoomWithBots() {
+    const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
+    const meEntry = room.players.find(p => p.id === clientId);
+    if (meEntry) meEntry.preferredRole = state.preferredRole;
+    else room.players.unshift({ id: clientId, name: state.playerName, isBot: false, preferredRole: state.preferredRole, joinedAt: state.joinedRoomAt || Date.now(), ts: Date.now() });
+    const names = ["Spirit 1", "Spirit 2", "Spirit 3", "Spirit 4"];
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    let bIdx = 1;
+    while (room.players.length < cap) {
+      const botId = `bot_r${room.id}_${bIdx}`;
+      if (!room.players.some(p => p.id === botId)) {
+        room.players.push({ id: botId, name: names[(bIdx - 1) % names.length], isBot: true, preferredRole: "auto", ts: Date.now() });
+      }
+      bIdx++;
+    }
+    room.players.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    broadcastRooms(); syncWaitingOverlay();
+  }
+
+  function showWaiting(room) { waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
+  function formatMatchDuration(sec) {
+    if (sec === 0) return "∞";
+    const s = Math.max(0, Number(sec) || 0);
+    return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  }
+  function syncWaitingOverlay() {
+    const room = state.rooms.find(r => r.id === state.currentRoomId); if (!room) return;
+    const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    const dur = (typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION;
+    document.getElementById("wait-subtitle").textContent = tStr("wait_subtitle", { n: room.players.length, max: cap }) + ` • ${tStr("match_time")} ${formatMatchDuration(dur)}`;
+    const wds = document.getElementById("wait-duration-select");
+    if (wds) {
+      wds.value = String(dur);
+      wds.disabled = room.players.length > 1 && room.hostId !== clientId;
+      const ddBtn = wds.nextElementSibling && wds.nextElementSibling.querySelector ? wds.nextElementSibling.querySelector(".aether-dd-btn") : null;
+      if (ddBtn) {
+        ddBtn.textContent = dur === 0 ? tStr("unlimited") : formatMatchDuration(dur);
+        ddBtn.disabled = wds.disabled;
+        ddBtn.style.opacity = wds.disabled ? "0.6" : "1";
+      }
+    }
+    if (Array.isArray(room.players) && room.players.length) {
+      ensureUniquePlayerNames(room.players);
+    }
+    document.getElementById("wait-slots").innerHTML = Array.from({ length: cap }, (_, i) => {
+      const p = room.players[i];
+      const isMe = Boolean(p && !p.isBot && p.id === clientId);
+      const pref = p && p.preferredRole && p.preferredRole !== "auto" ? ` [${p.preferredRole.toUpperCase()}]` : "";
+      const isSlotHost = p && !p.isBot && p.id === room.hostId;
+      const hostBadge = isSlotHost ? ` <strong style="color:#fbbf24;">👑 HOST</strong>` : "";
+      const meBadge = isMe ? ` <span style="background:#38bdf8;color:#0f172a;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;margin-left:4px;">YOU</span>` : "";
+      const rowStyle = isMe ? ' style="background:rgba(56,189,248,0.18);border:1.5px solid #38bdf8;border-radius:8px;padding:6px 10px;"' : "";
+      return `<div class="slot-row"${rowStyle}><span>${tStr("slot_label", { n: i + 1 })}</span><span>${p ? p.name + meBadge + hostBadge + pref + (p.isBot ? tStr("spirit_tag") : "") : tStr("empty_slot")}</span></div>`;
+    }).join("");
+    const startBtn = document.getElementById("btn-host-start");
+    if (startBtn) {
+      const amHost = room.hostId === clientId;
+      startBtn.classList.toggle("hidden", !amHost);
+      const countdownActive = startCountdownRoomId === room.id && Boolean(startCountdownTimer);
+      startBtn.disabled = !amHost || room.players.length < 2 || countdownActive;
+      startBtn.style.opacity = startBtn.disabled ? "0.5" : "1";
+    }
+  }
+
+  function normalizeDisplayName(rawName, fallback = "Wanderer") {
+    const cleaned = String(rawName || "").replace(/\s+/g, " ").trim().slice(0, 18);
+    return cleaned || fallback;
+  }
+
+  function ensureUniquePlayerNames(players) {
+    if (!Array.isArray(players) || !players.length) return players;
+    const counts = new Map();
+    for (const p of players) {
+      if (!p) continue;
+      const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
+      const key = base.toLowerCase();
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    for (const p of players) {
+      if (!p) continue;
+      const base = normalizeDisplayName(p.name, p.isBot ? "Spirit" : "Wanderer");
+      const key = base.toLowerCase();
+      if ((counts.get(key) || 0) > 1 && !/ #[A-Z0-9]{2,4}$/.test(base)) {
+        const tag = String(p.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-3).toUpperCase() || "1";
+        p.name = `${base.slice(0, 13)} #${tag}`;
+        if (p.id === clientId && state.playerName !== p.name) {
+          state.playerName = p.name;
+          if (nameInput && document.activeElement !== nameInput) {
+            nameInput.value = p.name;
+          }
+        }
+      }
+    }
+    return players;
+  }
+
+  function enforceSingleSeeker(m, preferredId = null) {
+    if (!m || !Array.isArray(m.players) || !m.players.length) return false;
+    const seekers = m.players.filter(p => p.role === "seeker");
+    let chosenId = preferredId || m.seekerId;
+    if (!chosenId || !m.players.some(p => p.id === chosenId)) {
+      chosenId = seekers.length ? seekers[0].id : m.players[0].id;
+    }
+    m.seekerId = chosenId;
+    let changed = false;
+    for (const p of m.players) {
+      const wantRole = (p.id === chosenId) ? "seeker" : "hider";
+      if (p.role !== wantRole) {
+        p.role = wantRole;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function resolveRoles(players, forcedSeekerId = null) {
+    if (!players.length) return [];
+    let seekerIdx = -1;
+    if (forcedSeekerId) {
+      seekerIdx = players.findIndex(p => p.id === forcedSeekerId);
+    }
+    if (seekerIdx === -1) {
+      const seekerPrefs = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && x.p.preferredRole === "seeker");
+      if (seekerPrefs.length > 0) {
+        // If someone explicitly chose Seeker, pick the lexicographically first one
+        seekerPrefs.sort((a, b) => String(a.p.id).localeCompare(String(b.p.id)));
+        seekerIdx = seekerPrefs[0].i;
+      } else {
+        // No one chose Seeker:
+        const autoPool = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && (!x.p.preferredRole || x.p.preferredRole === "auto"));
+        const allPool = players.map((p, i) => ({ p, i }));
+        const pool = autoPool.length > 0 ? autoPool : allPool;
+        seekerIdx = pool[Math.floor(Math.random() * pool.length)].i;
+      }
+    }
+    const roled = players.map((p, idx) => ({ ...p, role: idx === seekerIdx ? "seeker" : "hider" }));
+    // Enforce strictly at most ONE seeker even if stale/conflicting metadata arrives
+    let seenSeeker = false;
+    return roled.map(p => {
+      if (p.role === "seeker") {
+        if (!seenSeeker) { seenSeeker = true; return p; }
+        return { ...p, role: "hider" };
+      }
+      return p;
+    });
+  }
+
+  let startCountdownTimer = null;
+  let startCountdownRoomId = null;
+  function clearStartCountdown() {
+    if (startCountdownTimer) {
+      clearInterval(startCountdownTimer);
+      startCountdownTimer = null;
+    }
+    startCountdownRoomId = null;
+  }
+  function scheduleMatchStart(room, syncMeta = null) {
+    if (!room || (state.match && !state.match.ended)) return;
+    if (syncMeta && syncMeta.players) {
+      clearStartCountdown();
+      startMatch(room, syncMeta);
+      return;
+    }
+    if (startCountdownRoomId === room.id && startCountdownTimer) return;
+    clearStartCountdown();
+    startCountdownRoomId = room.id;
+    let rem = 3;
+    waitingOverlay.classList.remove("hidden");
+    document.getElementById("wait-room-title").textContent = room.name;
+    const subEl = document.getElementById("wait-subtitle");
+    const tick = () => {
+      const r = state.rooms.find(x => x.id === room.id);
+      const cap = r ? Math.max(2, Math.min(MAX_PLAYERS, Number(r.maxPlayers) || MAX_PLAYERS)) : MAX_PLAYERS;
+      if (!r || r.players.length < 2 || state.currentRoomId !== room.id) {
+        clearStartCountdown();
+        syncWaitingOverlay();
+        return;
+      }
+      if (subEl) subEl.textContent = `Host started (${r.players.length}/${cap}) — Starting in ${rem}...`;
+      if (rem <= 0) {
+        clearStartCountdown();
+        const isHost = r.hostId ? (r.hostId === clientId) : (!r.players.filter(p => !p.isBot).length || r.players.filter(p => !p.isBot).map(p => p.id).sort()[0] === clientId);
+        if (isHost) {
+          startMatch(r);
+        } else {
+          if (subEl) subEl.textContent = "Syncing with host...";
+          // Wait for the host's authoritative match_start packet instead of racing local fallbacks.
+        }
+        return;
+      }
+      rem -= 1;
+    };
+    tick();
+    startCountdownTimer = setInterval(tick, 1000);
+  }
+
+  function startMatch(room, syncMeta = null) {
+    waitingOverlay.classList.add("hidden"); resultOverlay.classList.add("hidden"); room.status = "playing";
+    const roster = (syncMeta && Array.isArray(syncMeta.players) && syncMeta.players.length)
+      ? syncMeta.players
+      : [...room.players].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const matchCap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
+    const smHumans = roster.filter(p => p && !p.isBot).slice(0, matchCap);
+    const smBots = roster.filter(p => p && p.isBot).slice(0, Math.max(0, matchCap - smHumans.length));
+    room.players = smHumans.concat(smBots).slice(0, matchCap);
+    const forcedSeekerId = syncMeta && syncMeta.seekerId ? syncMeta.seekerId : null;
+    const deduped = [];
+    const seenIds = new Set();
+    for (const pl of room.players) {
+      if (!pl || !pl.id || seenIds.has(pl.id)) continue;
+      seenIds.add(pl.id);
+      deduped.push(pl);
+    }
+    ensureUniquePlayerNames(deduped);
+    const roled = resolveRoles(deduped, forcedSeekerId);
+    const seekerObj = roled.find(p => p.role === "seeker");
+    const spawnPool = [
+      [-31, -23], [31, -23], [-31, 23], [31, 23],
+      [-28, 0], [28, 0], [0, -22], [0, 22],
+      [-14, -22], [14, -22], [-14, 22], [14, 22],
+      [-32, -12], [32, -12], [-32, 12], [32, 12]
+    ];
+    const syncSpawns = (syncMeta && Array.isArray(syncMeta.spawns)) ? syncMeta.spawns : null;
+    const chosenSpawns = syncSpawns || (() => {
+      const pool = spawnPool.map(pt => [
+        Math.max(-WORLD.halfW + 3, Math.min(WORLD.halfW - 3, pt[0] + (Math.random() - 0.5) * 5.5)),
+        Math.max(-WORLD.halfD + 3, Math.min(WORLD.halfD - 3, pt[1] + (Math.random() - 0.5) * 5.5))
+      ]);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = [];
+      for (const pt of pool) {
+        if (picked.every(p => Math.hypot(p[0] - pt[0], p[1] - pt[1]) >= 14)) {
+          picked.push(pt);
+        }
+        if (picked.length >= roled.length) break;
+      }
+      while (picked.length < roled.length) {
+        picked.push(pool[picked.length % pool.length]);
+      }
+      return picked;
+    })();
+    const players = roled.map((p, idx) => {
+      const sp = chosenSpawns[idx % chosenSpawns.length] || [-31, -23];
+      return {
+        id: p.id, name: p.name, isBot: !!p.isBot, role: p.role,
+        x: sp[0], z: sp[1],
+        tx: sp[0], ty: 0, tz: sp[1], tyaw: 0,
+        y: 0, vy: 0, grounded: true, yaw: 0, caught: false,
+        dashCd: 0, dashTimer: 0, skillCd: 0, veilTimer: 0, scanTimer: 0, botTimer: 0, botAngle: Math.random() * Math.PI * 2,
+        lastSeenX: null, lastSeenZ: null, searchTimer: 0
+      };
+    });
+    const canonicalSeekerId = forcedSeekerId || (seekerObj ? seekerObj.id : (players[0] && players[0].id)) || null;
+    for (const pl of players) { pl.role = (pl.id === canonicalSeekerId) ? "seeker" : "hider"; }
+    const durationSec = (syncMeta && typeof syncMeta.durationSec === "number")
+      ? syncMeta.durationSec
+      : ((typeof room.matchDuration === "number") ? room.matchDuration : MATCH_DURATION);
+    const unlimited = durationSec === 0;
+    const endsAt = unlimited ? null : ((syncMeta && typeof syncMeta.endsAt === "number") ? syncMeta.endsAt : (Date.now() + durationSec * 1000));
+    const matchSeekerId = (typeof canonicalSeekerId !== "undefined" && canonicalSeekerId) ? canonicalSeekerId : (seekerObj ? seekerObj.id : null);
+    state.match = { room, durationSec, unlimited, endsAt, timeLeft: unlimited ? Infinity : Math.max(0, (endsAt - Date.now()) / 1000), players, ended: false, seekerId: matchSeekerId, startedAt: state.time || 0 };
+    startBgm(room.id);
+    trackPresenceState();
+    const humanIds = room.players.filter(p => !p.isBot).map(p => p.id).sort();
+    const isAuthority = (!syncMeta || (syncMeta && syncMeta.isReplay)) && (room.hostId ? room.hostId === clientId : (humanIds.length > 0 && humanIds[0] === clientId));
+    if (isAuthority) {
+      const msPayload = {
+        roomId: room.id,
+        players: room.players,
+        seekerId: state.match.seekerId,
+        spawns: chosenSpawns,
+        durationSec,
+        endsAt
+      };
+      sendNetPacket("match_start", msPayload);
+      setTimeout(() => {
+        if (state.match && !state.match.ended && state.match.room && state.match.room.id === room.id) {
+          sendNetPacket("match_start", msPayload);
+        }
+      }, 600);
+    }
+    rebuildPlayerMeshes();
+    const me = getMe();
+    document.getElementById("hud-role-badge").textContent = tStr("role_" + me.role); document.getElementById("hud-role-badge").className = "badge " + me.role;
+    document.getElementById("skill-title").textContent = me.role === "seeker" ? tStr("skill_pulse_cap") : tStr("skill_veil_cap");
+    showBanner(tStr("match_hint", { room: room.name }), 3400);
+  }
+
+  function getMe() { return state.match ? (state.match.players.find(p => p.id === clientId) || state.match.players[0]) : null; }
+  function showBanner(text, ms = 2400) { statusBanner.textContent = text; statusBanner.classList.remove("hidden"); clearTimeout(showBanner._t); showBanner._t = setTimeout(() => statusBanner.classList.add("hidden"), ms); }
+  function switchScreen(name) { state.screen = name; lobbyScreen.classList.toggle("active", name === "lobby"); gameScreen.classList.toggle("active", name === "game"); if (name === "lobby") renderLobby(); checkOrientation(); }
+  function leaveRoom() {
+    clearStartCountdown();
+    const prevRoomId = state.currentRoomId;
+    state.currentRoomId = null;
+    stopBgm();
+    state.match = null;
+    playerMeshes.forEach(m => scene.remove(m));
+    playerMeshes.clear();
+    revealMarkers.forEach(m => scene.remove(m));
+    revealMarkers.clear();
+    pulseWaveRing.visible = false;
+    viewRangeRing.visible = false;
+    viewRangeFill.visible = false;
+    if (prevRoomId) {
+      const room = state.rooms.find(r => r.id === prevRoomId);
+      if (room) {
+        room.players = room.players.filter(p => p.id !== clientId && !p.isBot);
+        if (room.seekerTakenBy === clientId) room.seekerTakenBy = null;
+        if (room.hostId === clientId) room.hostId = room.players.length ? room.players[0].id : null;
+        room.status = "waiting";
+      }
+      sendNetPacket("player_leave", { roomId: prevRoomId, playerId: clientId });
+      if (roomChannel && supaOnline) {
+        trackPresenceState();
+      }
+      broadcastRooms();
+    }
+    switchScreen("lobby");
+    renderLobby();
+  }
+
+  function toggleCameraMode() { state.cameraMode = state.cameraMode === "follow" ? "still" : "follow"; document.getElementById("btn-cam-mode").textContent = tStr("cam_prefix") + tStr(state.cameraMode === "follow" ? "cam_follow" : "cam_still"); playSfx("click"); }
+  function triggerJump() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || !me.grounded) return; me.vy = 21.5; me.grounded = false; playSfx("jump"); }
+  let lastDoorToggleAt = 0;
+  function pickBestDoor(me, maxDist = 6.2) {
+    const fx = Math.sin(me.yaw || 0), fz = Math.cos(me.yaw || 0);
+    let best = null, bestScore = Infinity;
+    for (const d of doors) {
+      if (me.y >= d.height) continue;
+      const dx = d.x - me.x, dz = d.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxDist) continue;
+      const align = dist > 0.001 ? (dx * fx + dz * fz) / dist : 1;
+      const score = dist - align * 1.35;
+      if (score < bestScore) { bestScore = score; best = d; }
+    }
+    return best;
+  }
+  function pickBestInteractive(me, maxDist = 4.6) {
+    let best = null, bestD = maxDist;
+    for (const it of interactives) {
+      if (it.cd > 0) continue;
+      const d = Math.hypot(it.x - me.x, it.z - me.z);
+      if (d <= bestD) { bestD = d; best = it; }
+    }
+    return best;
+  }
+  function triggerDoor() {
+    const me = getMe(); if (!me || !state.match || state.match.ended || me.caught) return;
+    if (me.y >= 2.8) return;
+    const now = Date.now();
+    if (now - lastDoorToggleAt < 320) return;
+    const inter = pickBestInteractive(me, 4.6);
+    if (inter) {
+      lastDoorToggleAt = now;
+      inter.cd = inter.maxCd;
+      if (inter.type === "portal") {
+        me.x = inter.destX; me.z = inter.destZ; me.tx = me.x; me.tz = me.z;
+        spawnAccentRing(me.x, me.y, me.z, 0xa855f7, 4.5, 0.55);
+        playSfx("skill");
+        showBanner(tStr("portal_used"), 1700);
+      } else if (inter.type === "shrine") {
+        me.skillCd = Math.max(0, me.skillCd - 4.5);
+        me.dashCd = Math.max(0, me.dashCd - 1.5);
+        spawnAccentRing(me.x, me.y, me.z, 0x34d399, 4.2, 0.5);
+        playSfx("skill");
+        showBanner(tStr("shrine_used"), 1700);
+      } else if (inter.type === "beacon") {
+        me.scanTimer = Math.max(me.scanTimer, 3.2);
+        pulseWaveTimer = 1.25;
+        spawnAccentRing(me.x, me.y, me.z, 0xfbbf24, 6.5, 0.65);
+        playSfx("skill");
+        showBanner(tStr("beacon_used"), 1700);
+      } else if (inter.type === "crate") {
+        me.veilTimer = Math.max(me.veilTimer, 4.2);
+        spawnAccentRing(me.x, me.y, me.z, 0x38bdf8, 3.2, 0.45);
+        playSfx("skill");
+        showBanner(tStr("crate_used"), 1700);
+      }
+      sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+      return;
+    }
+    const target = pickBestDoor(me, 6.2);
+    if (!target) { showBanner(tStr("door_walk_hint"), 1200); return; }
+    lastDoorToggleAt = now;
+    target.open = !target.open;
+    sendNetPacket("door_toggle", { id: target.id, open: target.open });
+    spawnAccentRing(target.x, 0.1, target.z, target.open ? 0x34d399 : 0xfbbf24, 3.4, 0.45);
+    playSfx(target.open ? "door_open" : "door_close");
+    showBanner(tStr(target.open ? "door_opened" : "door_closed"), 1200);
+  }
+  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; spawnAccentRing(me.x, me.y, me.z, 0xc084fc, 4.2, 0.42); playSfx("dash"); }
+  function triggerSkill() {
+    const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.skillCd > 0) return;
+    if (me.role === "hider") { me.veilTimer = 5.0; me.skillCd = 9.0; showBanner(tStr("veil_active"), 1800); }
+    else { me.scanTimer = 4.5; me.skillCd = 10.0; pulseWaveTimer = 1.35; showBanner(tStr("pulse_active"), 1800); }
+    me._lastNet = 0;
+    sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
+    playSfx("skill");
+  }
+
+  function bindActionButton(id, fn) {
+    const btn = document.getElementById(id);
+    let touchHandled = false;
+    btn.addEventListener("touchstart", e => {
+      touchHandled = true;
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.add("pressed");
+      fn();
+    }, { passive: false });
+    const releaseTouch = e => {
+      e.stopPropagation();
+      btn.classList.remove("pressed");
+      setTimeout(() => { touchHandled = false; }, 120);
+    };
+    btn.addEventListener("touchend", releaseTouch, { passive: true });
+    btn.addEventListener("touchcancel", releaseTouch, { passive: true });
+    btn.addEventListener("pointerdown", e => {
+      if (touchHandled || e.pointerType === "touch") return;
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.add("pressed");
+      fn();
+    });
+    const releasePtr = () => { if (!touchHandled) btn.classList.remove("pressed"); };
+    btn.addEventListener("pointerup", releasePtr);
+    btn.addEventListener("pointercancel", releasePtr);
+    btn.addEventListener("pointerleave", releasePtr);
+  }
+  bindActionButton("btn-door", triggerDoor); bindActionButton("btn-jump", triggerJump); bindActionButton("btn-dash", triggerDash); bindActionButton("btn-skill", triggerSkill);
+
+  let lastViewportW = window.innerWidth;
+  let lastViewportH = window.innerHeight;
+  window.addEventListener("resize", () => {
+    const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+    const active = document.activeElement;
+    const editingInput = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT");
+    const dw = Math.abs(window.innerWidth - lastViewportW);
+    const dh = Math.abs(window.innerHeight - lastViewportH);
+    lastViewportW = window.innerWidth; lastViewportH = window.innerHeight;
+    if (!(editingInput && dw < 40 && dh > 90)) {
+      checkOrientation();
+    }
+    drawLobbyValley();
+  });
+  window.addEventListener("keydown", e => { const k = e.key.toLowerCase(); state.keys.add(k); if (k === " ") triggerJump(); if (k === "e" || k === "f") triggerDoor(); });
+  window.addEventListener("keyup", e => state.keys.delete(e.key.toLowerCase()));
+
+  document.getElementById("btn-dismiss-rotate").addEventListener("click", () => { lockLandscape(); checkOrientation(); });
+  function bindHudTap(el, handler) {
+    if (!el) return;
+    let lastFire = 0;
+    const run = (e) => {
+      const now = Date.now();
+      if (now - lastFire < 260) return;
+      lastFire = now;
+      if (e) { e.stopPropagation(); }
+      handler(e);
+    };
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      run(e);
+    }, { passive: false });
+    el.addEventListener("click", run);
+  }
+  const leaveConfirmOverlay = document.getElementById("leave-confirm-overlay");
+  const openLeaveConfirm = () => {
+    if (state.match && !state.match.ended && leaveConfirmOverlay) {
+      leaveConfirmOverlay.classList.remove("hidden");
+    } else {
+      leaveRoom();
+    }
+  };
+  const waitDurSel = document.getElementById("wait-duration-select");
+  if (waitDurSel) {
+    waitDurSel.addEventListener("change", () => {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!room) return;
+      room.matchDuration = parseInt(waitDurSel.value, 10);
+      room._durTs = Date.now();
+      trackPresenceState();
+      broadcastRooms();
+      syncWaitingOverlay();
+    });
+  }
+  if (waitDurSel && !waitDurSel.dataset.themed) {
+    waitDurSel.dataset.themed = "1";
+    mountThemedSelect(waitDurSel, [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]], (v) => {
+      const room = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!room) return;
+      room.matchDuration = parseInt(v, 10);
+      room._durTs = Date.now();
+      trackPresenceState();
+      broadcastRooms();
+      syncWaitingOverlay();
+    });
+  }
+  
+  let touchLocked = false;
+  function preventSwipeGuard(e) {
+    if (e.target && e.target.closest && e.target.closest("#joystick-zone, .joystick-zone, .joystick-base, .joystick-knob")) return;
+    if (!touchLocked) return;
+    if (e.target && e.target.closest && e.target.closest("button, select, input, .scroll-ok")) return;
+    e.preventDefault();
+  }
+  document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
+  function syncLockButtons() {
+    document.querySelectorAll(".touch-lock-btn").forEach(btn => {
+      btn.textContent = touchLocked ? "🔒 LOCKED" : "🔓 LOCK";
+      btn.classList.toggle("locked", touchLocked);
+    });
+  }
+  function toggleTouchLock() {
+    touchLocked = !touchLocked;
+    document.body.classList.toggle("ios-scroll-lock", touchLocked);
+    syncLockButtons();
+    showBanner(touchLocked ? "Screen locked against accidental swipe-down" : "Screen lock off", 1400);
+    playSfx("click");
+  }
+  bindHudTap(document.getElementById("btn-touch-lock"), toggleTouchLock);
+  bindHudTap(document.getElementById("btn-lobby-lock"), toggleTouchLock);
+
+  bindHudTap(document.getElementById("btn-lobby-fs"), toggleFullscreen);
+  let inputFocusGuardUntil = 0;
+  document.addEventListener("fullscreenchange", () => {
+    inputFocusGuardUntil = Date.now() + 900;
+  });
+  bindHudTap(document.getElementById("btn-fullscreen"), toggleFullscreen);
+  bindHudTap(document.getElementById("btn-cam-mode"), toggleCameraMode);
+  bindHudTap(document.getElementById("btn-leave-room"), openLeaveConfirm);
+  bindHudTap(document.getElementById("lang-toggle"), cycleLanguage);
+  bindHudTap(document.getElementById("btn-game-lang"), cycleLanguage);
+  const confirmLeaveBtn = document.getElementById("btn-confirm-leave");
+  if (confirmLeaveBtn) confirmLeaveBtn.addEventListener("click", () => {
+    if (leaveConfirmOverlay) leaveConfirmOverlay.classList.add("hidden");
+    leaveRoom();
+  });
+  const cancelLeaveBtn = document.getElementById("btn-cancel-leave");
+  if (cancelLeaveBtn) cancelLeaveBtn.addEventListener("click", () => {
+    if (leaveConfirmOverlay) leaveConfirmOverlay.classList.add("hidden");
+  });
+  document.getElementById("btn-cancel-wait").addEventListener("click", leaveRoom);
+  document.getElementById("btn-result-lobby").addEventListener("click", () => submitPostGameChoice("lobby"));
+  document.getElementById("btn-fill-bots").addEventListener("click", fillRoomWithBots);
+  document.getElementById("btn-play-again").addEventListener("click", () => submitPostGameChoice("replay"));
+  const backGateBtn = document.getElementById("btn-back-gate");
+  if (backGateBtn) backGateBtn.addEventListener("click", () => submitPostGameChoice("gate"));
+  function syncAudioButtons() {
+    state.soundOn = state.bgmOn || state.sfxOn;
+    const b1 = document.getElementById("bgm-toggle");
+    const b2 = document.getElementById("btn-hud-bgm");
+    const s1 = document.getElementById("sfx-toggle");
+    const s2 = document.getElementById("btn-hud-sfx");
+    if (b1) b1.textContent = state.bgmOn ? "♪ BGM ON" : "♪ BGM OFF";
+    if (b2) b2.textContent = state.bgmOn ? "BGM ON" : "BGM OFF";
+    if (s1) s1.textContent = state.sfxOn ? "🔊 SFX ON" : "🔊 SFX OFF";
+    if (s2) s2.textContent = state.sfxOn ? "SFX ON" : "SFX OFF";
+  }
+  function toggleBgm() {
+    state.bgmOn = !state.bgmOn;
+    syncAudioButtons();
+    if (!state.bgmOn) stopBgm();
+    else if (state.screen === "game" && state.match && !state.match.ended) startBgm(state.match.room.id);
+    playSfx("click");
+  }
+  function toggleSfx() {
+    state.sfxOn = !state.sfxOn;
+    syncAudioButtons();
+    if (state.sfxOn) playSfx("click");
+  }
+  bindHudTap(document.getElementById("bgm-toggle"), toggleBgm);
+  bindHudTap(document.getElementById("btn-hud-bgm"), toggleBgm);
+  bindHudTap(document.getElementById("sfx-toggle"), toggleSfx);
+  bindHudTap(document.getElementById("btn-hud-sfx"), toggleSfx);
+  syncAudioButtons();
+
+    const joyZone = document.getElementById("joystick-zone"), joyKnob = document.getElementById("joystick-knob"), JOY_MAX = 70;
+  let joyCenter = null;
+  let joyMode = null; // "touch" | "pointer" | null
+  let joyTouchId = null;
+
+  function captureJoyCenter() {
+    const r = joyZone.getBoundingClientRect();
+    joyCenter = { cx: r.left + r.width * 0.5, cy: r.top + r.height * 0.5 };
+  }
+
+  function applyJoyVector(clientX, clientY) {
+    if (!joyCenter) captureJoyCenter();
+    const dx = clientX - joyCenter.cx;
+    const dy = clientY - joyCenter.cy;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, JOY_MAX);
+    const nx = dist > 0.001 ? dx / dist : 0;
+    const ny = dist > 0.001 ? dy / dist : 0;
+    joyKnob.style.transition = "none";
+    joyKnob.style.transform = `translate(${nx * clamped}px,${ny * clamped}px)`;
+    const mag = clamped / JOY_MAX;
+    const dz = 0.08;
+    const scaled = mag < dz ? 0 : Math.pow((mag - dz) / (1 - dz), 1.05);
+    state.joy.dx = nx * scaled;
+    state.joy.dy = ny * scaled;
+  }
+
+  function releaseJoy() {
+    state.joy.active = false;
+    state.joy.pointerId = null;
+    state.joy.dx = 0;
+    state.joy.dy = 0;
+    joyMode = null;
+    joyTouchId = null;
+    joyCenter = null;
+    joyKnob.style.transition = "transform 85ms ease-out";
+    joyKnob.style.transform = "translate(0px,0px)";
+  }
+
+  // Primary iOS/iPadOS multi-touch path (tracked strictly by touch.identifier)
+  joyZone.addEventListener("touchstart", e => {
+    if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+    if (state.joy.active && joyMode === "touch") return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    e.preventDefault();
+    joyMode = "touch";
+    joyTouchId = t.identifier;
+    state.joy.active = true;
+    state.joy.pointerId = t.identifier;
+    captureJoyCenter();
+    applyJoyVector(t.clientX, t.clientY);
+  }, { passive: false });
+
+  document.addEventListener("touchmove", e => {
+    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+    const touches = e.touches || [];
+    for (let i = 0; i < touches.length; i++) {
+      if (touches[i].identifier === joyTouchId) {
+        e.preventDefault();
+        applyJoyVector(touches[i].clientX, touches[i].clientY);
+        return;
+      }
+    }
+  }, { passive: false });
+
+  const onTouchEndGlobal = e => {
+    if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
+    const touches = e.touches || [];
+    for (let i = 0; i < touches.length; i++) {
+      if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
+    }
+    releaseJoy();
+  };
+  document.addEventListener("touchend", onTouchEndGlobal, { passive: true });
+  document.addEventListener("touchcancel", onTouchEndGlobal, { passive: true });
+
+  // Pointer fallback for non-touch / desktop browsers only
+  const supportsTouchEvents = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+  if (!supportsTouchEvents) {
+    joyZone.addEventListener("pointerdown", e => {
+      if (e.target && e.target.closest && e.target.closest(".hud-top, .hud-btn, button")) return;
+      e.preventDefault();
+      try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
+      joyMode = "pointer";
+      state.joy.active = true;
+      state.joy.pointerId = e.pointerId;
+      captureJoyCenter();
+      applyJoyVector(e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener("pointermove", e => {
+      if (state.joy.active && joyMode === "pointer" && e.pointerId === state.joy.pointerId) {
+        applyJoyVector(e.clientX, e.clientY);
+      }
+    });
+    const endPtr = e => {
+      if (state.joy.active && joyMode === "pointer" && e.pointerId === state.joy.pointerId) {
+        releaseJoy();
+      }
+    };
+    window.addEventListener("pointerup", endPtr);
+    window.addEventListener("pointercancel", endPtr);
+  }
+
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseJoy(); });
+
+  function spawnAccentRing(x, y, z, colorHex = 0x38bdf8, maxScale = 6.0, duration = 0.6) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.82, 32), mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, y + 0.14, z);
+    scene.add(ring);
+    accentRings.push({ mesh: ring, mat, age: 0, duration, maxScale });
+  }
+  function updateDoors(dt) {
+    doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52); d.leaf.position.x = d.openAnim * (d.width * 0.45); });
+    for (let i = accentRings.length - 1; i >= 0; i--) {
+      const r = accentRings[i];
+      r.age += dt;
+      const p = Math.min(1, r.age / r.duration);
+      const sc = 0.6 + p * r.maxScale;
+      r.mesh.scale.set(sc, sc, 1);
+      r.mat.opacity = (1 - p) * 0.75;
+      if (p >= 1) {
+        scene.remove(r.mesh);
+        r.mesh.geometry.dispose();
+        r.mat.dispose();
+        accentRings.splice(i, 1);
+      }
+    }
+  }
+
+  function updateEnvironmentAnimations(dt) {
+    const t = state.time;
+    if (riverTex) { riverTex.offset.y -= dt * 0.35; riverTex.offset.x = Math.sin(t * 0.45) * 0.04; }
+    if (riverMesh) riverMesh.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
+    for (const b of riverFlowBands) {
+      const span = (b.isVert ? WORLD.halfD : WORLD.halfW) * 2 + 10;
+      const speed = 4.2;
+      if (b.isVert) {
+        b.mesh.position.z += dt * speed;
+        if (b.mesh.position.z > span * 0.5) b.mesh.position.z -= span;
+        b.mesh.position.x = riverZone.pos + b.lane + Math.sin(t * 1.2 + b.phase) * 0.22;
+      } else {
+        b.mesh.position.x += dt * speed;
+        if (b.mesh.position.x > span * 0.5) b.mesh.position.x -= span;
+        b.mesh.position.z = riverZone.pos + b.lane + Math.cos(t * 1.2 + b.phase) * 0.22;
+      }
+      b.mesh.material.opacity = 0.1 + 0.07 * (0.5 + 0.5 * Math.sin(t * 1.9 + b.phase));
+    }
+    for (const tr of windTrees) {
+      tr.crown.rotation.z = Math.sin(t * 1.8 + tr.phase) * 0.08;
+      tr.crown.rotation.x = Math.cos(t * 1.3 + tr.phase * 0.7) * 0.05;
+    }
+    for (const g of grassTufts) {
+      const gust = Math.sin(t * 2.3 + (g.x || 0) * 0.16 + (g.z || 0) * 0.11 + g.phase);
+      let bendX = gust * 0.22;
+      let bendZ = Math.cos(t * 1.85 + g.phase) * 0.14;
+      if (state.match && state.match.players) {
+        for (const pl of state.match.players) {
+          if (!pl || pl.caught || pl.y > 1.5) continue;
+          const dx = (g.x || 0) - pl.x;
+          const dz = (g.z || 0) - pl.z;
+          const d2 = dx * dx + dz * dz;
+          const rMax = pl.dashTimer > 0 ? 5.2 : 2.8;
+          if (d2 > 0.01 && d2 < rMax * rMax) {
+            const dist = Math.sqrt(d2);
+            const push = (1 - dist / rMax) * (pl.dashTimer > 0 ? 0.72 : 0.36);
+            bendZ += (dx / dist) * push;
+            bendX -= (dz / dist) * push;
+          }
+        }
+      }
+      g.mesh.rotation.z = bendZ;
+      g.mesh.rotation.x = bendX;
+    }
+
+    const sunAngle = t * 0.1;
+    const sx = Math.cos(sunAngle) * 52;
+    const sy = 36 + Math.sin(sunAngle) * 10;
+    const sz = 24 + Math.sin(sunAngle * 0.7) * 14;
+    sun.position.set(sx, sy, sz);
+    sunOrb.visible = false; sunOrb.position.set(sx * 1.45, sy * 1.45, sz * 1.45);
+    sun.intensity = 2.55 + Math.sin(t * 0.8) * 0.28;
+    for (const s of sunShafts) {
+      s.mesh.position.x = s.baseX + Math.sin(t * 0.5 + s.phase) * 3.8;
+      s.mesh.material.opacity = 0.065 + 0.045 * Math.sin(t * 1.2 + s.phase);
+    }
+    if (windMotes && windMotes.geometry && windMotes.geometry.attributes.position) {
+      const arr = windMotes.geometry.attributes.position.array;
+      const tid = (windMotes.userData && windMotes.userData.themeId) || 1;
+      const phases = windMotes.userData && windMotes.userData.phase;
+      for (let i = 0; i < arr.length; i += 3) {
+        const idx = i / 3;
+        const ph = phases ? phases[idx] : idx;
+        if (tid === 1) {
+          // Ashen Manor: brisk swirling snow/ash flakes
+          arr[i] += Math.cos(t * 1.4 + ph) * dt * 3.1;
+          arr[i + 1] -= dt * 2.4;
+          arr[i + 2] += Math.sin(t * 1.6 + ph) * dt * 2.6;
+          if (arr[i + 1] < 0.35) arr[i + 1] = 5.6;
+        } else if (tid === 2) {
+          // Dreamland Citadel: sweeping blossom leaves / petals
+          arr[i] += dt * 3.6 + Math.sin(t * 2.6 + ph) * dt * 2.2;
+          arr[i + 1] -= dt * 1.6;
+          arr[i + 2] += Math.cos(t * 2.2 + ph) * dt * 2.1;
+          if (arr[i + 1] < 0.4) arr[i + 1] = 5.5;
+        } else {
+          // Neon Grid Hub: rising & gliding data diamonds
+          arr[i] += Math.sin(t * 2.4 + ph) * dt * 2.8;
+          arr[i + 1] += Math.cos(t * 2.9 + ph) * dt * 1.4;
+          arr[i + 2] += dt * 3.8;
+          if (arr[i + 2] > WORLD.halfD) arr[i + 2] = -WORLD.halfD;
+        }
+        // Interactive wake/repulsion from nearby players (stronger when dashing!)
+        if (state.match && state.match.players) {
+          for (const pl of state.match.players) {
+            if (!pl || pl.caught) continue;
+            const dx = arr[i] - pl.x;
+            const dz = arr[i + 2] - pl.z;
+            const d2 = dx * dx + dz * dz;
+            const rMax = pl.dashTimer > 0 ? 9.5 : 5.2;
+            if (d2 > 0.04 && d2 < rMax * rMax && Math.abs(arr[i + 1] - (pl.y + 1.4)) < 4.5) {
+              const dist = Math.sqrt(d2);
+              const force = (1 - dist / rMax) * (pl.dashTimer > 0 ? 18.0 : 7.5) * dt;
+              arr[i] += (dx / dist) * force;
+              arr[i + 1] += force * 0.45;
+              arr[i + 2] += (dz / dist) * force;
+            }
+          }
+        }
+        if (arr[i] > WORLD.halfW) arr[i] = -WORLD.halfW;
+        if (arr[i] < -WORLD.halfW) arr[i] = WORLD.halfW;
+      }
+      windMotes.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+
+  function updateOccluders(me, dt) {
+    if (!me) return;
+    for (const o of occluders) {
+      let target = 1;
+      const dist = Math.hypot(me.x - o.cx, me.z - o.cz);
+      const betweenCam = (me.z < o.cz + 1.5 && camera.position.z > o.cz - 1.5) || (me.y < o.topY - 0.5 && dist < o.radius * 0.85);
+      if (dist < o.radius && betweenCam) target = 0.22;
+      for (const m of o.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 10); }
+    }
+    for (const st of stairOccludeMats) {
+      const dist = Math.hypot(me.x - st.cx, me.z - st.cz);
+      const blocking = dist < 5.6 && ((me.z < st.cz + 2.4 && camera.position.z > st.cz - 2.4) || (me.y < st.yTop - 0.4 && me.y >= st.yBottom - 0.8));
+      const target = blocking ? 0.24 : 1.0;
+      for (const m of st.mats) { m.opacity += (target - m.opacity) * Math.min(1, dt * 11); }
+    }
+  }
+
+  function resolveCollisions(p, prevX, prevZ) {
+    for (const c of wallColliders) {
+      if (p.y >= c.topY - 0.35 || p.y + 1.4 <= c.minY) continue;
+      const minX = c.minX - PLAYER_RADIUS, maxX = c.maxX + PLAYER_RADIUS, minZ = c.minZ - PLAYER_RADIUS, maxZ = c.maxZ + PLAYER_RADIUS;
+      if (p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ) {
+        const m = Math.min(Math.abs(p.x - minX), Math.abs(maxX - p.x), Math.abs(p.z - minZ), Math.abs(maxZ - p.z));
+        if (m === Math.abs(p.x - minX)) p.x = minX; else if (m === Math.abs(maxX - p.x)) p.x = maxX; else if (m === Math.abs(p.z - minZ)) p.z = minZ; else p.z = maxZ;
+      }
+    }
+    // Only block when door is closed AND character is on the ground floor; once opened, characters walk straight through!
+    for (const d of doors) {
+      if (d.open || d.openAnim > 0.35 || p.y >= d.height - 0.2) continue;
+      const hw = d.isHoriz ? d.width * 0.45 : 0.65, hd = d.isHoriz ? 0.65 : d.width * 0.45;
+      if (p.x > d.x - hw - PLAYER_RADIUS * 0.65 && p.x < d.x + hw + PLAYER_RADIUS * 0.65 && p.z > d.z - hd - PLAYER_RADIUS * 0.65 && p.z < d.z + hd + PLAYER_RADIUS * 0.65) {
+        p.x = prevX; p.z = prevZ;
+      }
+    }
+  }
+
+  function getFloorInfo(p) {
+    let floorY = 0, onBridge = false;
+    let onRamp = false, rampY = 0;
+    for (const r of roofPlatforms) {
+      if (p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ) {
+        // Only consider decks/roofs the player is actually on or jumping up onto (within 1.35 units below)
+        if (p.y >= r.topY - 1.35 && r.topY > floorY) {
+          floorY = r.topY;
+          onBridge = !!r.isBridge;
+        }
+      }
+    }
+    for (const st of stairRamps) {
+      if (p.x >= st.minX && p.x <= st.maxX && p.z >= st.minZ && p.z <= st.maxZ) {
+        let frac = 0;
+        if (st.dir === "south") frac = (p.z - st.minZ) / Math.max(0.1, st.maxZ - st.minZ);
+        else if (st.dir === "north") frac = (st.maxZ - p.z) / Math.max(0.1, st.maxZ - st.minZ);
+        else if (st.dir === "east") frac = (p.x - st.minX) / Math.max(0.1, st.maxX - st.minX);
+        else frac = (st.maxX - p.x) / Math.max(0.1, st.maxX - st.minX);
+        frac = Math.max(0, Math.min(1, frac));
+        const candidateY = st.yBottom + frac * (st.yTop - st.yBottom);
+        // Must enter the staircase near its bottom/top storey elevation so you move floor-by-floor
+        const nearBottom = Math.abs(p.y - st.yBottom) <= 1.25;
+        const nearTop = Math.abs(p.y - st.yTop) <= 1.25;
+        const withinSpan = p.y >= st.yBottom - 0.85 && p.y <= st.yTop + 0.85 && Math.abs(p.y - candidateY) <= 1.45;
+        if ((nearBottom || nearTop || withinSpan) && (!onRamp || Math.abs(candidateY - p.y) < Math.abs(rampY - p.y))) {
+          onRamp = true;
+          rampY = candidateY;
+        }
+      }
+    }
+    if (onRamp) {
+      // Clamp rampY to at most one storey above current floorY to prevent skipping floors
+      const maxStepY = floorY + 3.4;
+      floorY = Math.min(rampY, Math.max(floorY, maxStepY));
+    }
+    return { floorY, onBridge, onRamp };
+  }
+
+  function updateMatch(dt) {
+    const mSeeker = state.match;
+    if (mSeeker) {
+      ensureUniquePlayerNames(mSeeker.players);
+      if (enforceSingleSeeker(mSeeker, mSeeker.seekerId)) {
+        rebuildPlayerMeshes();
+      }
+    }
+    const m = state.match; if (!m || m.ended) return;
+    updateDoors(dt);
+    for (const it of interactives) {
+      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
+      if (it.mesh) {
+        if (it.type === "portal") it.mesh.rotation.z += dt * 1.4;
+        if (it.type === "beacon") { it.mesh.rotation.y += dt * 2.1; it.mesh.position.y = 1.5 + Math.sin(state.time * 3.2) * 0.25; }
+        it.mesh.scale.setScalar(it.cd > 0 ? 0.65 : 1.0); if (it.coreMesh) it.coreMesh.scale.setScalar(it.cd > 0 ? 0.65 : 1.0);
+      }
     }
     updateEnvironmentAnimations(dt);
     if (m.unlimited) {
@@ -1544,15 +2890,11 @@
         playSfx("caught");
         showBanner(tStr("found_msg", { name: p.name }), 1800);
         if (seeker.id === clientId || p.id === clientId) {
-          const catchPayload = {
+          sendNetPacket("player_caught", {
             roomId: (m.room && m.room.id) || state.currentRoomId,
             targetId: p.id,
             byId: seeker.id
-          };
-          sendNetPacket("player_caught", catchPayload);
-          setTimeout(() => {
-            if (state.match && !state.match.ended) sendNetPacket("player_caught", catchPayload);
-          }, 400);
+          });
         }
       }
 
@@ -1698,26 +3040,13 @@
       const replayHostId = (m.room && m.room.hostId && humans.some(h => h.id === m.room.hostId))
         ? m.room.hostId
         : sortedHumanIds[0];
-      m.postGameChoices = {};
       if (humans.length === 1 || replayHostId === clientId) {
         resultOverlay.classList.add("hidden");
         const syncedRoster = m.players.map(p => ({
           id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
         }));
         m.room.players = syncedRoster;
-        const durationSec = (typeof m.room.matchDuration === "number") ? m.room.matchDuration : MATCH_DURATION;
-        const endsAt = durationSec === 0 ? null : (Date.now() + durationSec * 1000);
-        const replayPayload = {
-          roomId: m.room.id,
-          players: syncedRoster,
-          seekerId: null,
-          durationSec,
-          endsAt,
-          isReplay: true,
-          replayNonce: Date.now()
-        };
-        startMatch(m.room, replayPayload);
-        sendNetPacket("match_start", replayPayload);
+        startMatch(m.room, { players: syncedRoster, isReplay: true });
       }
     } else if (allGate) {
       resultOverlay.classList.add("hidden");
@@ -1797,7 +3126,46 @@
   }
 
   let lastTs = performance.now();
+  
+  function updateInteractivesCooldownVisuals(dt) {
+    for (const it of interactives) {
+      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
+      const onCd = it.cd > 0;
+      const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
+      if (it.mesh && it.mesh.material) {
+        if (onCd) {
+          it.mesh.material.color.setHex(0x475569);
+          if (it.mesh.material.emissive) {
+            it.mesh.material.emissive.setHex(0x1f2937);
+            it.mesh.material.emissiveIntensity = 0.15;
+          }
+          if (it.type === "portal") it.mesh.scale.set(0.72, 0.72, 0.72);
+          else if (it.type === "beacon") it.mesh.scale.set(0.62, 0.62, 0.62);
+          else if (it.type === "crate") it.mesh.scale.set(0.88, 0.52, 0.88);
+          else if (it.type === "shrine") it.mesh.scale.set(0.85, 0.65, 0.85);
+        } else {
+          if (it.baseColor) it.mesh.material.color.setHex(it.baseColor);
+          if (it.mesh.material.emissive && it.baseEmissive) {
+            it.mesh.material.emissive.setHex(it.baseEmissive);
+            it.mesh.material.emissiveIntensity = 0.7;
+          }
+          it.mesh.scale.set(1, 1, 1);
+        }
+      }
+      if (it.coreMesh && it.coreMesh.material) {
+        it.coreMesh.material.color.setHex(onCd ? 0x64748b : (it.baseCoreColor || 0x38bdf8));
+        it.coreMesh.material.opacity = onCd ? 0.18 : 0.45;
+      }
+      if (it.cdRing && it.cdRing.material) {
+        it.cdRing.material.opacity = onCd ? (0.35 + 0.45 * ratio) : 0;
+        const s = onCd ? (0.75 + 0.45 * ratio) : 0.5;
+        it.cdRing.scale.set(s, s, 1);
+      }
+    }
+  }
+
   function loop(ts) { const dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts; state.time += dt; if (state.screen === "lobby") drawLobbyValley(); else updateMatch(dt); renderer.render(scene, camera); requestAnimationFrame(loop); }
+    updateInteractivesCooldownVisuals(dt);
 
   if (nameInput) {
     nameInput.addEventListener("pointerdown", (e) => {
