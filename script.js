@@ -1282,8 +1282,20 @@
 
     const shrineCoords = pickInteractiveCoords(2, placed);
     shrineCoords.forEach(([sx, sz], idx) => {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 1.3, 8), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 }));
-      base.position.set(sx, 0.65, sz); base.castShadow = true;
+      const shrineMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.7 });
+      const base = new THREE.Group();
+      const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.85, 12), shrineMat);
+      topCone.rotation.x = Math.PI;
+      topCone.position.y = 1.35;
+      topCone.castShadow = true;
+      const botCone = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.85, 12), shrineMat);
+      botCone.position.y = 0.5;
+      botCone.castShadow = true;
+      const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.35, 10), shrineMat);
+      waist.position.y = 0.92;
+      base.add(topCone, botCone, waist);
+      base.userData.material = shrineMat;
+      base.position.set(sx, 0, sz);
       mapGroup.add(base);
       const sCdRing = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 20), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       sCdRing.rotation.x = -Math.PI / 2; sCdRing.position.set(sx, 0.22, sz);
@@ -2108,24 +2120,24 @@
         me.x = inter.destX; me.z = inter.destZ; me.tx = me.x; me.tz = me.z;
         spawnAccentRing(me.x, me.y, me.z, 0xa855f7, 4.5, 0.55);
         playSfx("skill");
-        showBanner(tStr("portal_used"), 1700);
+        showBanner(tStr("portal_used"), 3400);
       } else if (inter.type === "shrine") {
         me.skillCd = Math.max(0, me.skillCd - 4.5);
         me.dashCd = Math.max(0, me.dashCd - 1.5);
         spawnAccentRing(me.x, me.y, me.z, 0x34d399, 4.2, 0.5);
         playSfx("skill");
-        showBanner(tStr("shrine_used"), 1700);
+        showBanner(tStr("shrine_used"), 3400);
       } else if (inter.type === "beacon") {
         me.scanTimer = Math.max(me.scanTimer, 3.2);
         pulseWaveTimer = 1.25;
         spawnAccentRing(me.x, me.y, me.z, 0xfbbf24, 6.5, 0.65);
         playSfx("skill");
-        showBanner(tStr("beacon_used"), 1700);
+        showBanner(tStr("beacon_used"), 3400);
       } else if (inter.type === "crate") {
         me.veilTimer = Math.max(me.veilTimer, 4.2);
         spawnAccentRing(me.x, me.y, me.z, 0x38bdf8, 3.2, 0.45);
         playSfx("skill");
-        showBanner(tStr("crate_used"), 1700);
+        showBanner(tStr("crate_used"), 3400);
       }
       sendNetPacket("player_state", { roomId: (state.match && state.match.room && state.match.room.id) || state.currentRoomId, id: me.id, name: me.name, role: me.role, x: me.x, y: me.y, z: me.z, yaw: me.yaw, caught: me.caught, veilTimer: me.veilTimer, scanTimer: me.scanTimer });
       return;
@@ -2256,20 +2268,6 @@
     e.preventDefault();
   }
   document.addEventListener("touchmove", preventSwipeGuard, { passive: false });
-  function syncLockButtons() {
-    document.querySelectorAll(".touch-lock-btn").forEach(btn => {
-      btn.textContent = touchLocked ? "🔒 LOCKED" : "🔓 LOCK";
-      btn.classList.toggle("locked", touchLocked);
-    });
-  }
-  function toggleTouchLock() {
-    touchLocked = !touchLocked;
-    document.body.classList.toggle("ios-scroll-lock", touchLocked);
-    syncLockButtons();
-    showBanner(touchLocked ? "Screen locked against accidental swipe-down" : "Screen lock off", 1400);
-    playSfx("click");
-  }
-  bindHudTap(document.getElementById("btn-touch-lock"), toggleTouchLock);
   bindHudTap(document.getElementById("btn-lobby-lock"), toggleTouchLock);
 
   bindHudTap(document.getElementById("btn-lobby-fs"), toggleFullscreen);
@@ -3071,7 +3069,16 @@
           id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
         }));
         m.room.players = syncedRoster;
-        startMatch(m.room, { players: syncedRoster, isReplay: true });
+        const explicitSeeker = syncedRoster.find(p => p.preferredRole === "seeker");
+        let replaySeekerId = explicitSeeker ? explicitSeeker.id : null;
+        if (!replaySeekerId) {
+          const autoPool = syncedRoster.filter(p => (p.preferredRole || "auto") === "auto");
+          const pool = autoPool.length > 0 ? autoPool : syncedRoster;
+          if (pool.length > 0) {
+            replaySeekerId = pool[Math.floor(Math.random() * pool.length)].id;
+          }
+        }
+        startMatch(m.room, { players: syncedRoster, seekerId: replaySeekerId, isReplay: true });
       }
     } else if (allGate) {
       resultOverlay.classList.add("hidden");
@@ -3157,22 +3164,23 @@
       if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
       const onCd = it.cd > 0;
       const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
-      if (it.mesh && it.mesh.material) {
+      const shrineMat = (it.mesh && (it.mesh.material || (it.mesh.userData && it.mesh.userData.material))) || null;
+      if (it.mesh && shrineMat) {
         if (onCd) {
-          it.mesh.material.color.setHex(0x475569);
-          if (it.mesh.material.emissive) {
-            it.mesh.material.emissive.setHex(0x1f2937);
-            it.mesh.material.emissiveIntensity = 0.15;
+          shrineMat.color.setHex(0x475569);
+          if (shrineMat.emissive) {
+            shrineMat.emissive.setHex(0x1f2937);
+            shrineMat.emissiveIntensity = 0.15;
           }
           if (it.type === "portal") it.mesh.scale.set(0.72, 0.72, 0.72);
           else if (it.type === "beacon") it.mesh.scale.set(0.62, 0.62, 0.62);
           else if (it.type === "crate") it.mesh.scale.set(0.88, 0.52, 0.88);
           else if (it.type === "shrine") it.mesh.scale.set(0.85, 0.65, 0.85);
         } else {
-          if (it.baseColor) it.mesh.material.color.setHex(it.baseColor);
+          if (it.baseColor) shrineMat.color.setHex(it.baseColor);
           if (it.mesh.material.emissive && it.baseEmissive) {
-            it.mesh.material.emissive.setHex(it.baseEmissive);
-            it.mesh.material.emissiveIntensity = 0.7;
+            shrineMat.emissive.setHex(it.baseEmissive);
+            shrineMat.emissiveIntensity = 0.7;
           }
           it.mesh.scale.set(1, 1, 1);
         }
