@@ -1303,7 +1303,7 @@
       interactives.push({ id: `shrine_${themeId}_${idx}`, type: "shrine", x: sx, z: sz, cd: 0, maxCd: 14, mesh: base, cdRing: sCdRing, baseColor: 0x22d3ee, baseEmissive: 0x0284c7 });
     });
 
-    const beaconCoords = pickInteractiveCoords(1, placed);
+    const beaconCoords = pickInteractiveCoords(2, placed);
     beaconCoords.forEach(([bx, bz], idx) => {
       const beaconMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.85, roughness: 0.3, metalness: 0.45 });
       const pyl = new THREE.Group();
@@ -3192,8 +3192,16 @@
   let lastTs = performance.now();
   
   function updateInteractivesCooldownVisuals(dt = 0.016) {
+    const me = (typeof getMe === "function") ? getMe() : null;
+    const myRole = (me && me.role) ? me.role : null;
     for (const it of interactives) {
       if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
+      const roleAllowed = !myRole || isInteractiveAllowedForRole(it, myRole);
+      if (it.mesh) it.mesh.visible = roleAllowed;
+      if (it.coreMesh) it.coreMesh.visible = roleAllowed;
+      if (it.cdRing) it.cdRing.visible = roleAllowed;
+      if (!roleAllowed) continue;
+
       const onCd = it.cd > 0;
       const ratio = it.maxCd > 0 ? (it.cd / it.maxCd) : 0;
       const mats = [];
