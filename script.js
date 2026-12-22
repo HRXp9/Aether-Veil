@@ -1277,7 +1277,7 @@
       const pCdRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 24), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 }));
       pCdRing.rotation.x = -Math.PI / 2; pCdRing.position.set(px, 0.32, pz);
       mapGroup.add(pCdRing);
-      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 30, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
+      interactives.push({ id: `portal_${themeId}_${idx}`, type: "portal", x: px, z: pz, destX: other[0], destZ: other[1], cd: 0, maxCd: 40, mesh: ring, coreMesh: core, cdRing: pCdRing, baseColor: 0xa855f7, baseCoreColor: 0x38bdf8 });
     });
 
     const shrineCoords = pickInteractiveCoords(2, placed);
@@ -2405,7 +2405,7 @@
 
     const onTouchEndGlobal = e => {
       if (!state.joy.active || joyMode !== "touch" || joyTouchId === null) return;
-      if (e.type === "touchcancel" && (Date.now() - joyStartedAt) < 180) return;
+      if (e.type === "touchcancel") return; // Ignore Safari touchcancel while holding multi-touch/action buttons
       const touches = e.touches || [];
       for (let i = 0; i < touches.length; i++) {
         if (touches[i].identifier === joyTouchId) return; // Still holding joystick!
@@ -2666,7 +2666,6 @@
     const m = state.match; if (!m || m.ended) return;
     updateDoors(dt);
     for (const it of interactives) {
-      if (it.cd > 0) it.cd = Math.max(0, it.cd - dt);
       if (it.mesh) {
         if (it.type === "portal") it.mesh.rotation.z += dt * 1.4;
         if (it.type === "beacon") { it.mesh.rotation.y += dt * 2.1; it.mesh.position.y = 1.5 + Math.sin(state.time * 3.2) * 0.25; }
