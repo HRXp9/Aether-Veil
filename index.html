@@ -7,14 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=v65" />
+  <link rel="stylesheet" href="style.css?v=v67" />
   <meta name="theme-color" content="#0b0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="Aether Veil" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=v65" />
-  <link rel="stylesheet" href="ios-pwa-patch.css?v=v65" />
+  <link rel="manifest" href="manifest.webmanifest?v=v67" />
+  <link rel="stylesheet" href="ios-pwa-patch.css?v=v67" />
   <script type="importmap">
     {
       "imports": {
@@ -26,7 +26,7 @@
     import * as THREE from "three";
     window.THREE = THREE;
     const s = document.createElement("script");
-    s.src = "script.js?v=v65";
+    s.src = "script.js?v=v67";
     document.body.appendChild(s);
   </script>
 </head>
@@ -141,7 +141,6 @@
           <div class="overlay-actions">
             <button id="btn-host-start" class="relic-btn primary hidden" type="button">Start Match</button>
             <button id="btn-fill-bots" class="relic-btn ghost" type="button" data-i18n="summon_bots">Summon Spirit Allies</button>
-            <button id="btn-refresh-wait" class="relic-btn ghost" type="button" data-i18n="refresh_btn">↻ Refresh</button>
             <button id="btn-cancel-wait" class="relic-btn ghost" type="button" data-i18n="return_lobby">Return to Lobby</button>
           </div>
         </div>
@@ -203,6 +202,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <script src="ios-pwa-patch.js?v=v65"></script>
+  <script src="ios-pwa-patch.js?v=v67"></script>
 </body>
 </html>
