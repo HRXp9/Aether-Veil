@@ -347,6 +347,11 @@
           rebuildPlayerMeshes();
         }
         if (target) target._lastPktTs = Date.now();
+        if (target && target.id === clientId && ps.hooked) {
+          target.x = ps.x; target.z = ps.z; target.y = ps.y ?? target.y;
+          target.tx = ps.x; target.tz = ps.z;
+          target._hookLockTimer = 0.6;
+        }
         if (target && target.id !== clientId) {
           const m = state.match;
           if (ps.role === "seeker") {
@@ -362,9 +367,17 @@
             target.vz = Math.max(-18, Math.min(18, (ps.z - (target.tz ?? ps.z)) / dtNet));
           }
           target._lastPktTs = Date.now();
-          target.tx = ps.x; target.ty = ps.y; target.tz = ps.z; target.tyaw = ps.yaw || 0;
+          if (ps.hooked) {
+            target.tx = ps.x; target.ty = ps.y; target.tz = ps.z; target.tyaw = ps.yaw || 0;
+            target.x = ps.x; target.y = ps.y; target.z = ps.z;
+            target._hookLockTimer = 0.6;
+          } else if (!target._hookLockTimer || target._hookLockTimer <= 0) {
+            target.tx = ps.x; target.ty = ps.y; target.tz = ps.z; target.tyaw = ps.yaw || 0;
+          }
           if (target._netInit === undefined) {
-            target.x = ps.x; target.y = ps.y; target.z = ps.z; target.yaw = ps.yaw || 0;
+            if (ps.hooked || !target._hookLockTimer || target._hookLockTimer <= 0) {
+              target.x = ps.x; target.y = ps.y; target.z = ps.z; target.yaw = ps.yaw || 0;
+            }
             target._netInit = true;
           }
           if (ps.caught) target.caught = true; target.veilTimer = ps.veilTimer || 0;
@@ -3617,6 +3630,7 @@
       if (!shouldCancel) {
         fireSeekerHook(yaw);
       } else if (fire) {
+        try { if (navigator.vibrate) navigator.vibrate([22, 30, 22]); } catch (_) {}
         showBanner("Hook disarmed", 1200);
       }
     };
