@@ -511,6 +511,10 @@
     if (refreshBtn) {
       refreshBtn.addEventListener("click", () => refreshLobbyNow(true));
     }
+    const refreshWaitBtn = document.getElementById("btn-refresh-wait");
+    if (refreshWaitBtn) {
+      refreshWaitBtn.addEventListener("click", () => refreshLobbyNow(true));
+    }
     setPartyCode(partyCode, true);
   }
 
@@ -1639,25 +1643,29 @@
     if (ev.key === SYNC_STORAGE_KEY + "_pkt_" + partyCode && ev.newValue) handleNetPacket(ev.newValue);
   });
   function refreshLobbyNow(showFeedback = false) {
-    if (roomChannel && supaOnline) {
+    if (showFeedback) {
+      showBanner("Reconnecting to gate...", 1400);
+      playSfx("click");
+      if (hasValidSupabaseConfig()) {
+        try {
+          connectSupabaseRoom(partyCode);
+        } catch (_) {}
+      }
+    } else if (roomChannel && supaOnline) {
       try { syncLobbyFromPresence(roomChannel.presenceState()); } catch (_) {}
-      if (showFeedback) trackPresenceState();
     }
     try {
       const raw = localStorage.getItem(SYNC_STORAGE_KEY + "_" + partyCode);
       if (raw) { const data = JSON.parse(raw); if (data.sender !== clientId) applyRemoteRooms(data.rooms); }
     } catch (_) {}
-    if (state.currentRoomId && showFeedback) {
+    if (state.currentRoomId) {
       const room = state.rooms.find(r => r.id === state.currentRoomId);
       const me = room && room.players.find(p => p.id === clientId);
       if (me) me.ts = Date.now();
-      broadcastRooms();
+      if (showFeedback) broadcastRooms();
+      syncWaitingOverlay();
     }
     if (state.screen === "lobby") renderLobby();
-    if (showFeedback) {
-      showBanner("Gate status refreshed", 1200);
-      playSfx("click");
-    }
   }
   setInterval(() => {
     if (document.visibilityState !== "visible") return;
@@ -1961,16 +1969,22 @@
     startBgm(room.id);
     trackPresenceState();
     const humanIds = room.players.filter(p => !p.isBot).map(p => p.id).sort();
-    const isAuthority = !syncMeta && humanIds.length > 0 && humanIds[0] === clientId;
+    const isAuthority = !syncMeta && (room.hostId ? room.hostId === clientId : (humanIds.length > 0 && humanIds[0] === clientId));
     if (isAuthority) {
-      sendNetPacket("match_start", {
+      const msPayload = {
         roomId: room.id,
         players: room.players,
         seekerId: state.match.seekerId,
         spawns: chosenSpawns,
         durationSec,
         endsAt
-      });
+      };
+      sendNetPacket("match_start", msPayload);
+      setTimeout(() => {
+        if (state.match && !state.match.ended && state.match.room && state.match.room.id === room.id) {
+          sendNetPacket("match_start", msPayload);
+        }
+      }, 600);
     }
     rebuildPlayerMeshes();
     const me = getMe();
