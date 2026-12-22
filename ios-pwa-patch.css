@@ -162,3 +162,23 @@ html, body, #app, #lobby-screen, #game-screen {
   touch-action: manipulation !important;
   cursor: pointer !important;
 }
+
+/* v83: Seeker Hook button & Brawl-Stars-style aiming reticle */
+.act-btn.hook {
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.9), rgba(159, 18, 57, 0.92));
+  border-color: rgba(254, 205, 211, 0.65);
+  box-shadow: 0 6px 18px rgba(244, 63, 94, 0.35);
+}
+.act-btn.hook.aiming {
+  transform: scale(1.08);
+  border-color: #fde047;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45);
+}
+.hook-aim-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+}

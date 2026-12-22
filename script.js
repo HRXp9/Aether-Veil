@@ -2074,7 +2074,7 @@
     const prevRoomId = state.currentRoomId;
     state.currentRoomId = null;
     stopBgm();
-    state.match = null;
+    state.match = null; activeHook = null; hookAimActive = false; hookHeadMesh.visible = false; hookLineMesh.visible = false; drawHookAimReticle();
     playerMeshes.forEach(m => scene.remove(m));
     playerMeshes.clear();
     revealMarkers.forEach(m => scene.remove(m));
@@ -2729,7 +2729,7 @@
       }
     }
     const m = state.match; if (!m || m.ended) return;
-    updateDoors(dt);
+    updateDoors(dt); if (typeof updateHook === "function") updateHook(dt, getMe(), state.match);
     for (const it of interactives) {
       if (it.mesh) {
         if (it.type === "portal") it.mesh.rotation.z += dt * 1.4;
@@ -2755,17 +2755,7 @@
 
     for (const p of m.players) {
       p.dashCd = Math.max(0, p.dashCd - dt); p.dashTimer = Math.max(0, p.dashTimer - dt); p.skillCd = Math.max(0, p.skillCd - dt); p.veilTimer = Math.max(0, p.veilTimer - dt); p.scanTimer = Math.max(0, p.scanTimer - dt);
-      if (p.role === "seeker" && !p.caught) {
-        p._echoTimer = (p._echoTimer || 22) - dt;
-        if (p._echoTimer <= 0) {
-          p._echoTimer = 22;
-          p.scanTimer = Math.max(p.scanTimer, 2.4);
-          pulseWaveTimer = Math.max(pulseWaveTimer, 1.15);
-          if (p.id === clientId && typeof showBanner === "function") {
-            showBanner("Hunter Echo Ping — Hiders revealed briefly!", 2600);
-          }
-        }
-      }
+
       const activeHumans = m.players.filter(pl => !pl.isBot).map(pl => pl.id).sort();
       const isBotHost = activeHumans.length <= 1 || activeHumans[0] === clientId;
       const botSyncFresh = p.isBot && (Date.now() - (p._lastBotSyncMs || 0) < 1800);
@@ -3080,9 +3070,12 @@
     playerMeshes.forEach(mesh => {
         if (mesh && mesh.userData && mesh.userData.nameSprite) {
           const isStill = state.cameraMode === "still";
-          const targetScale = isStill ? 3.2 : 1.0;
+          const targetScale = isStill ? 2.15 : 1.0;
           const sp = mesh.userData.nameSprite;
-          if (sp.scale) sp.scale.set(targetScale * 7.6, targetScale * 1.9, 1);
+          if (sp) {
+            if (sp.scale) sp.scale.set(targetScale * 7.6, targetScale * 1.9, 1);
+            if (sp.position) sp.position.y = isStill ? 7.8 : 4.95;
+          }
         }
       });
       if (state.cameraMode === "follow" && me) {
@@ -3304,6 +3297,292 @@
       }
     }
   }
+
+  
+  let hookCd = 0;
+  const HOOK_MAX_CD = 11.0;
+  const HOOK_MAX_RANGE = 16.5;
+  const HOOK_SPEED = 42.0;
+  let hookAimActive = false;
+  let hookAimPointerId = null;
+  let hookAimTouchId = null;
+  let hookAimStart = { x: 0, y: 0 };
+  let hookAimAngle = 0; // yaw in XZ plane
+  let activeHook = null; // { phase: "out"|"pull", x, y, z, dirX, dirZ, dist, targetId, pullTimer }
+
+  const hookHeadMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, emissive: 0xe11d48, emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.6 });
+  const hookHeadMesh = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 6), hookHeadMat);
+  hookHeadMesh.visible = false;
+  scene.add(hookHeadMesh);
+
+  const hookLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  const hookLineMat = new THREE.LineBasicMaterial({ color: 0xfda4af, linewidth: 2 });
+  const hookLineMesh = new THREE.Line(hookLineGeo, hookLineMat);
+  hookLineMesh.visible = false;
+  scene.add(hookLineMesh);
+
+  function drawHookAimReticle() {
+    const c = document.getElementById("hook-aim-canvas");
+    if (!c) return;
+    if (!hookAimActive) {
+      c.classList.add("hidden");
+      return;
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
+      c.width = Math.floor(w * dpr);
+      c.height = Math.floor(h * dpr);
+    }
+    const ctx = c.getContext("2d");
+    c.classList.remove("hidden");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const me = getMe();
+    const mMesh = me ? playerMeshes.get(me.id) : null;
+    let ox = w * 0.5, oy = h * 0.55;
+    if (mMesh && camera) {
+      const p = new THREE.Vector3(me.x, me.y + 1.0, me.z).project(camera);
+      if (p.z < 1) {
+        ox = (p.x * 0.5 + 0.5) * w;
+        oy = (-p.y * 0.5 + 0.5) * h;
+      }
+    }
+    // Project hookAimAngle ray in screen space
+    const dirX = Math.sin(hookAimAngle);
+    const dirZ = Math.cos(hookAimAngle);
+    const tipWorld = new THREE.Vector3((me ? me.x : 0) + dirX * HOOK_MAX_RANGE, (me ? me.y : 0) + 1.0, (me ? me.z : 0) + dirZ * HOOK_MAX_RANGE).project(camera);
+    const tx = (tipWorld.x * 0.5 + 0.5) * w;
+    const ty = (-tipWorld.y * 0.5 + 0.5) * h;
+
+    const ang = Math.atan2(ty - oy, tx - ox);
+    const len = Math.max(70, Math.min(260, Math.hypot(tx - ox, ty - oy)));
+    const halfSpread = 0.11;
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(ang);
+    const grad = ctx.createLinearGradient(0, 0, len, 0);
+    grad.addColorStop(0, "rgba(251, 113, 133, 0.18)");
+    grad.addColorStop(1, "rgba(250, 204, 21, 0.55)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, -Math.tan(halfSpread) * len);
+    ctx.lineTo(len, Math.tan(halfSpread) * len);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+
+    // Hook tip marker
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.arc(len, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function fireSeekerHook(yaw) {
+    const me = getMe();
+    if (!me || !state.match || state.match.ended || me.role !== "seeker" || me.caught) return;
+    if (hookCd > 0 || activeHook) return;
+    hookCd = HOOK_MAX_CD;
+    me.yaw = yaw;
+    activeHook = {
+      phase: "out",
+      x: me.x,
+      y: me.y + 1.1,
+      z: me.z,
+      dirX: Math.sin(yaw),
+      dirZ: Math.cos(yaw),
+      dist: 0,
+      targetId: null,
+      pullTimer: 0
+    };
+    playSfx("skill");
+    showBanner("Chain Hook launched!", 1600);
+  }
+
+  function updateHook(dt, me, m) {
+    if (hookCd > 0) hookCd = Math.max(0, hookCd - dt);
+    const hookBtn = document.getElementById("btn-hook");
+    const hookCdEl = document.getElementById("hook-cd");
+    const isSeeker = Boolean(me && me.role === "seeker" && !me.caught);
+    if (hookBtn) {
+      hookBtn.classList.toggle("hidden", !isSeeker);
+      hookBtn.classList.toggle("aiming", hookAimActive);
+      hookBtn.disabled = !isSeeker || hookCd > 0;
+    }
+    if (hookCdEl) {
+      hookCdEl.textContent = hookCd > 0 ? hookCd.toFixed(1) + "s" : "Ready";
+    }
+    drawHookAimReticle();
+
+    if (!activeHook || !me || !m || m.ended) {
+      hookHeadMesh.visible = false;
+      hookLineMesh.visible = false;
+      activeHook = null;
+      return;
+    }
+
+    if (activeHook.phase === "out") {
+      const step = HOOK_SPEED * dt;
+      activeHook.dist += step;
+      activeHook.x += activeHook.dirX * step;
+      activeHook.z += activeHook.dirZ * step;
+
+      // Check collision with any alive hider
+      for (const p of m.players) {
+        if (p.id === me.id || p.role !== "hider" || p.caught) continue;
+        const d = Math.hypot(p.x - activeHook.x, p.z - activeHook.z);
+        if (d <= 1.75 && Math.abs(p.y - me.y) < 2.6) {
+          activeHook.phase = "pull";
+          activeHook.targetId = p.id;
+          activeHook.pullTimer = 0.75;
+          playSfx("skill");
+          showBanner(`Hooked ${p.name}! Pulling in!`, 2200);
+          break;
+        }
+      }
+
+      if (activeHook && activeHook.phase === "out" && activeHook.dist >= HOOK_MAX_RANGE) {
+        activeHook = null;
+      }
+    } else if (activeHook.phase === "pull") {
+      const target = m.players.find(p => p.id === activeHook.targetId);
+      if (!target || target.caught) {
+        activeHook = null;
+      } else {
+        activeHook.pullTimer -= dt;
+        const dx = me.x - target.x;
+        const dz = me.z - target.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1.8 && activeHook.pullTimer > 0) {
+          const pullSpeed = 22.0;
+          const prevX = target.x, prevZ = target.z;
+          target.x += (dx / dist) * Math.min(dist - 1.5, pullSpeed * dt);
+          target.z += (dz / dist) * Math.min(dist - 1.5, pullSpeed * dt);
+          resolveCollisions(target, prevX, prevZ);
+          target.tx = target.x;
+          target.tz = target.z;
+          activeHook.x = target.x;
+          activeHook.z = target.z;
+          sendNetPacket("player_state", {
+            roomId: (m.room && m.room.id) || state.currentRoomId,
+            id: target.id, name: target.name, role: target.role,
+            x: target.x, y: target.y, z: target.z, yaw: target.yaw,
+            caught: target.caught, veilTimer: target.veilTimer, scanTimer: target.scanTimer
+          });
+        } else {
+          activeHook = null;
+        }
+      }
+    }
+
+    if (activeHook) {
+      hookHeadMesh.visible = true;
+      hookHeadMesh.position.set(activeHook.x, me.y + 1.1, activeHook.z);
+      hookHeadMesh.rotation.set(Math.PI / 2, 0, -Math.atan2(activeHook.dirX, activeHook.dirZ));
+      hookLineMesh.visible = true;
+      const posAttr = hookLineGeo.getAttribute("position");
+      posAttr.setXYZ(0, me.x, me.y + 1.1, me.z);
+      posAttr.setXYZ(1, activeHook.x, me.y + 1.1, activeHook.z);
+      posAttr.needsUpdate = true;
+    } else {
+      hookHeadMesh.visible = false;
+      hookLineMesh.visible = false;
+    }
+  }
+
+  function bindHookAimControl() {
+    const hookBtn = document.getElementById("btn-hook");
+    if (!hookBtn) return;
+
+    const beginAim = (clientX, clientY) => {
+      const me = getMe();
+      if (!me || !state.match || state.match.ended || me.role !== "seeker" || me.caught) return;
+      if (hookCd > 0 || activeHook) return;
+      hookAimActive = true;
+      hookAimStart = { x: clientX, y: clientY };
+      hookAimAngle = me.yaw || 0;
+      drawHookAimReticle();
+    };
+
+    const moveAim = (clientX, clientY) => {
+      if (!hookAimActive) return;
+      const dx = clientX - hookAimStart.x;
+      const dy = clientY - hookAimStart.y;
+      if (Math.hypot(dx, dy) > 10) {
+        // Dragging away from button aims in that direction relative to screen
+        hookAimAngle = Math.atan2(dx, -dy);
+      }
+      drawHookAimReticle();
+    };
+
+    const cancelOrFire = (fire) => {
+      if (!hookAimActive) return;
+      const yaw = hookAimAngle;
+      hookAimActive = false;
+      hookAimPointerId = null;
+      hookAimTouchId = null;
+      drawHookAimReticle();
+      if (fire) fireSeekerHook(yaw);
+    };
+
+    hookBtn.addEventListener("touchstart", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      hookAimTouchId = t.identifier;
+      beginAim(t.clientX, t.clientY);
+    }, { passive: false });
+
+    document.addEventListener("touchmove", e => {
+      if (!hookAimActive || hookAimTouchId === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === hookAimTouchId) {
+          e.preventDefault();
+          moveAim(e.touches[i].clientX, e.touches[i].clientY);
+          return;
+        }
+      }
+    }, { passive: false });
+
+    const onHookTouchEnd = e => {
+      if (!hookAimActive || hookAimTouchId === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === hookAimTouchId) return;
+      }
+      cancelOrFire(true);
+    };
+    document.addEventListener("touchend", onHookTouchEnd, { passive: true });
+    document.addEventListener("touchcancel", () => cancelOrFire(false), { passive: true });
+
+    hookBtn.addEventListener("pointerdown", e => {
+      if (e.pointerType === "touch") return;
+      e.preventDefault();
+      e.stopPropagation();
+      hookAimPointerId = e.pointerId;
+      beginAim(e.clientX, e.clientY);
+    });
+    window.addEventListener("pointermove", e => {
+      if (!hookAimActive || hookAimPointerId !== e.pointerId) return;
+      moveAim(e.clientX, e.clientY);
+    });
+    window.addEventListener("pointerup", e => {
+      if (!hookAimActive || hookAimPointerId !== e.pointerId) return;
+      cancelOrFire(true);
+    });
+  }
+  bindHookAimControl();
 
   function loop(ts) {
     try {
