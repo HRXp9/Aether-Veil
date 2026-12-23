@@ -1420,7 +1420,14 @@
     const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.72 });
     const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.68, side: THREE.DoubleSide });
     const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.55 });
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.3, 10), armorMat); torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
+    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.7 });
+    const legGeo = new THREE.CylinderGeometry(0.16, 0.14, 0.72, 8);
+    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.24, 0.36, 0); legL.castShadow = true; g.add(legL);
+    const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.24, 0.36, 0); legR.castShadow = true; g.add(legR);
+    g.userData.legL = legL;
+    g.userData.legR = legR;
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.25, 10), armorMat); torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+    g.userData.torso = torso;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
     const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
@@ -2238,12 +2245,60 @@
     if (!target) { showBanner(tStr("door_walk_hint"), 1200); return; }
     lastDoorToggleAt = now;
     target.open = !target.open;
+    if (!target.open) {
+      const nudgeDist = 1.65;
+      const ddx = me.x - target.x;
+      const ddz = me.z - target.z;
+      if (target.isHoriz) {
+        if (Math.abs(ddz) < 1.55 && Math.abs(ddx) < target.width * 0.7) {
+          const side = ddz >= 0 ? 1 : -1;
+          me.z = target.z + side * nudgeDist;
+          me.tz = me.z;
+        }
+      } else {
+        if (Math.abs(ddx) < 1.55 && Math.abs(ddz) < target.width * 0.7) {
+          const side = ddx >= 0 ? 1 : -1;
+          me.x = target.x + side * nudgeDist;
+          me.tx = me.x;
+        }
+      }
+    }
     sendNetPacket("door_toggle", { id: target.id, open: target.open });
     spawnAccentRing(target.x, 0.1, target.z, target.open ? 0x34d399 : 0xfbbf24, 3.4, 0.45);
     playSfx(target.open ? "door_open" : "door_close");
     showBanner(tStr(target.open ? "door_opened" : "door_closed"), 1200);
   }
-  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; spawnAccentRing(me.x, me.y, me.z, 0xc084fc, 4.2, 0.42); playSfx("dash"); }
+  
+  const dashPuffs = [];
+  function spawnDashPuff(x, y, z, count = 1) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xf8fafc : 0xe0f2fe, transparent: true, opacity: 0.78, depthWrite: false });
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + Math.random() * 0.28, 8, 8), mat);
+      puff.position.set(x + (Math.random() - 0.5) * 0.9, y + 0.35 + Math.random() * 0.45, z + (Math.random() - 0.5) * 0.9);
+      scene.add(puff);
+      dashPuffs.push({ mesh: puff, mat, age: 0, duration: 0.38 + Math.random() * 0.22, vy: 0.9 + Math.random() * 0.8 });
+    }
+  }
+  function updateDashPuffs(dt) {
+    for (let i = dashPuffs.length - 1; i >= 0; i--) {
+      const dp = dashPuffs[i];
+      dp.age += dt;
+      const p = dp.age / dp.duration;
+      if (p >= 1) {
+        scene.remove(dp.mesh);
+        dp.mesh.geometry.dispose();
+        dp.mat.dispose();
+        dashPuffs.splice(i, 1);
+      } else {
+        dp.mesh.position.y += dp.vy * dt;
+        const sc = 1 + p * 1.45;
+        dp.mesh.scale.set(sc, sc * 0.82, sc);
+        dp.mat.opacity = (1 - p) * 0.72;
+      }
+    }
+  }
+
+  function triggerDash() { const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.dashCd > 0) return; me.dashTimer = 0.22; me.dashCd = 2.4; spawnAccentRing(me.x, me.y, me.z, 0xc084fc, 4.2, 0.42); spawnDashPuff(me.x, me.y, me.z, 5); playSfx("dash"); }
   function triggerSkill() {
     const me = getMe(); if (!me || !state.match || state.match.ended || me.caught || me.skillCd > 0) return;
     if (me.role === "hider") { me.veilTimer = 5.0; me.skillCd = 9.0; showBanner(tStr("veil_active"), 1800); }
@@ -2790,7 +2845,7 @@
       }
     }
     const m = state.match; if (!m || m.ended) return;
-    updateDoors(dt); if (typeof updateHook === "function") updateHook(dt, getMe(), state.match);
+    updateDoors(dt); if (typeof updateDashPuffs === "function") updateDashPuffs(dt); if (typeof updateHook === "function") updateHook(dt, getMe(), state.match);
     for (const it of interactives) {
       if (it.mesh) {
         if (it.type === "portal") it.mesh.rotation.z += dt * 1.4;
@@ -3047,7 +3102,21 @@
 
       const mesh = playerMeshes.get(p.id);
       if (mesh) {
-        mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = p.yaw;
+        const prevMx = mesh.position.x, prevMz = mesh.position.z;
+        const moveSpd = Math.hypot(p.x - prevMx, p.z - prevMz) / Math.max(0.008, dt);
+        mesh.position.set(p.x, p.y, p.z);
+        if (mesh.userData.legL && mesh.userData.legR) {
+          if (moveSpd > 0.35 && !p.caught) {
+            const swing = Math.sin(state.time * 14 + (p.id.length * 1.7)) * Math.min(0.85, moveSpd * 0.08);
+            mesh.userData.legL.rotation.x = swing;
+            mesh.userData.legR.rotation.x = -swing;
+            if (mesh.userData.torso) mesh.userData.torso.position.y = 1.18 + Math.abs(Math.sin(state.time * 14 + (p.id.length * 1.7))) * 0.1;
+          } else {
+            mesh.userData.legL.rotation.x *= 0.8;
+            mesh.userData.legR.rotation.x *= 0.8;
+            if (mesh.userData.torso) mesh.userData.torso.position.y = 1.18;
+          }
+        } mesh.rotation.y = p.yaw;
         const distToSeeker = !seeker ? 0 : Math.hypot(p.x - seeker.x, p.z - seeker.z);
         const inSeekerRange = distToSeeker <= SEEKER_VIEW_RANGE;
         const inPulseRange = distToSeeker <= PULSE_WAVE_RANGE;
@@ -3068,6 +3137,13 @@
         }
         if (p.caught) opacity = 0.32;
         mesh.visible = visible;
+        if (mesh.userData.nameSprite) {
+          mesh.userData.nameSprite.visible = visible;
+          if (mesh.userData.nameSprite.material) {
+            mesh.userData.nameSprite.material.transparent = true;
+            mesh.userData.nameSprite.material.opacity = opacity;
+          }
+        }
         mesh.userData.materials.forEach(mat => {
           mat.transparent = opacity < 0.99;
           mat.opacity = opacity;
