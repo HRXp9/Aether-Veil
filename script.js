@@ -873,76 +873,65 @@
   }
 
   function makeRiverTexture(colorHex) {
-    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const c = document.createElement("canvas"); c.width = 512; c.height = 512;
     const g = c.getContext("2d");
     const col = new THREE.Color(colorHex);
-    const grad = g.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0, "#" + col.clone().multiplyScalar(0.82).getHexString());
-    grad.addColorStop(0.5, "#" + col.clone().lerp(new THREE.Color(0xffffff), 0.22).getHexString());
-    grad.addColorStop(1, "#" + col.clone().multiplyScalar(0.82).getHexString());
-    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = "rgba(255,255,255,0.22)"; g.lineWidth = 2;
-    for (let y = 0; y < 256; y += 24) {
-      g.beginPath();
-      for (let x = 0; x <= 256; x += 16) {
-        const yy = y + Math.sin((x / 256) * Math.PI * 2 + y * 0.05) * 4;
-        if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+    const deep = "#" + col.clone().multiplyScalar(0.58).getHexString();
+    const mid = "#" + col.clone().multiplyScalar(0.88).getHexString();
+    const bright = "#" + col.clone().lerp(new THREE.Color(0xe0f2fe), 0.34).getHexString();
+
+    const grad = g.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0.0, "#d8f0ff");
+    grad.addColorStop(0.06, bright);
+    grad.addColorStop(0.22, mid);
+    grad.addColorStop(0.5, deep);
+    grad.addColorStop(0.78, mid);
+    grad.addColorStop(0.94, bright);
+    grad.addColorStop(1.0, "#d8f0ff");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+
+    // Subtle organic caustic ribbons
+    for (let layer = 0; layer < 3; layer++) {
+      g.strokeStyle = layer === 0 ? "rgba(224,242,254,0.22)" : (layer === 1 ? "rgba(186,230,253,0.16)" : "rgba(255,255,255,0.28)");
+      g.lineWidth = layer === 2 ? 1.6 : 3.2;
+      for (let y = 0; y < 512; y += (layer === 2 ? 40 : 28)) {
+        g.beginPath();
+        for (let x = 0; x <= 512; x += 12) {
+          const wave = Math.sin((x / 512) * Math.PI * (2 + layer) + y * 0.04 + layer) * (5 + layer * 2);
+          const yy = y + wave;
+          if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+        }
+        g.stroke();
       }
-      g.stroke();
     }
+
+    // Shore foam streaks along left and right edges
+    g.fillStyle = "rgba(240, 249, 255, 0.32)";
+    for (let i = 0; i < 42; i++) {
+      const sy = (i * 37) % 512;
+      const sh = 10 + (i % 4) * 6;
+      g.fillRect(4 + (i % 3) * 4, sy, 6 + (i % 5), sh);
+      g.fillRect(500 - (i % 3) * 4, (sy + 19) % 512, 6 + (i % 5), sh);
+    }
+
+    // Subtle water sparkles
+    g.fillStyle = "rgba(255, 255, 255, 0.48)";
+    for (let i = 0; i < 55; i++) {
+      const sx = 64 + ((i * 73) % 384);
+      const sy = (i * 97) % 512;
+      g.beginPath();
+      g.arc(sx, sy, 1.1 + (i % 3) * 0.65, 0, Math.PI * 2);
+      g.fill();
+    }
+
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 8);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 3.5);
+    tex.needsUpdate = true;
     return tex;
   }
-
-  const lobbyScreen = document.getElementById("lobby-screen"), gameScreen = document.getElementById("game-screen");
-  const roomsGrid = document.getElementById("rooms-grid"), nameInput = document.getElementById("player-name");
-  const soundToggle = document.getElementById("sound-toggle"), waitingOverlay = document.getElementById("waiting-overlay");
-  const resultOverlay = document.getElementById("result-overlay"), statusBanner = document.getElementById("status-banner");
-  const rotateHint = document.getElementById("rotate-hint");
-
-  const mount = document.getElementById("three-mount");
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.24;
-  mount.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 420);
-  camera.position.set(0, 56, 46);
-
-  const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
-  sun.position.set(44, 42, 28); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
-  const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
-  sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
-
-  const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
-  sunOrb.visible = false; // hidden to prevent camera-blocking disc in top-down/follow views
-  scene.add(sunOrb);
-
-  let mapGroup = new THREE.Group(); scene.add(mapGroup);
-  let wallColliders = [];
-  let occluders = [];
-  let stairRamps = [];
-  let roofPlatforms = [];
-  let houseZones = [];
-  let doors = [];
-  let riverZone = { axis: "z", pos: 0, halfW: 3.1 };
-  let riverTex = null;
-  let riverMesh = null;
-  let riverFlowBands = [];
-  let stairOccludeMats = [];
-  let windTrees = [];
-  let grassTufts = [];
-  let windMotes = null;
-  let sunShafts = [];
-  let accentRings = [];
-  let interactives = [];
-  let hidingProps = [];
 
   function addTree(x, z, leafColor, scale = 1, collide = true) {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, transparent: true, opacity: 1 });
@@ -1219,9 +1208,38 @@
       const tMat = new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(tw.w, tw.h, tw.d), tMat);
       body.position.set(tw.x, tw.h * 0.5, tw.z); body.castShadow = true; body.receiveShadow = true; mapGroup.add(body);
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 1 });
+      const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.3, transparent: true, opacity: 1 });
+      const winMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.7, roughness: 0.3, transparent: true, opacity: 1 });
+      // Stone base plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(tw.w + 0.6, 0.85, tw.d + 0.6), darkTrimMat);
+      plinth.position.set(tw.x, 0.425, tw.z); plinth.castShadow = true; plinth.receiveShadow = true; mapGroup.add(plinth);
+      // Mid-height trim band
+      const band = new THREE.Mesh(new THREE.BoxGeometry(tw.w + 0.42, 0.38, tw.d + 0.42), trimMat);
+      band.position.set(tw.x, tw.h * 0.52, tw.z); mapGroup.add(band);
+      // Top cornice
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(tw.w + 0.65, 0.45, tw.d + 0.65), trimMat);
+      cornice.position.set(tw.x, tw.h - 0.12, tw.z); mapGroup.add(cornice);
+      // Corner pilasters
+      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, tw.h, 0.45), darkTrimMat);
+        pil.position.set(tw.x + sx * (tw.w * 0.5), tw.h * 0.5, tw.z + sz * (tw.d * 0.5));
+        mapGroup.add(pil);
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.75), trimMat);
+        merlon.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 0.38, tw.z + sz * (tw.d * 0.42));
+        mapGroup.add(merlon);
+      });
+      // Glowing arched windows on front/back/sides
+      const wy = tw.h * 0.68;
+      const wFront = new THREE.Mesh(new THREE.BoxGeometry(tw.w * 0.28, tw.h * 0.18, 0.14), winMat);
+      wFront.position.set(tw.x, wy, tw.z + tw.d * 0.5 + 0.04); mapGroup.add(wFront);
+      const wBack = wFront.clone(); wBack.position.set(tw.x, wy, tw.z - tw.d * 0.5 - 0.04); mapGroup.add(wBack);
+      const wLeft = new THREE.Mesh(new THREE.BoxGeometry(0.14, tw.h * 0.18, tw.d * 0.28), winMat);
+      wLeft.position.set(tw.x - tw.w * 0.5 - 0.04, wy, tw.z); mapGroup.add(wLeft);
+      const wRight = wLeft.clone(); wRight.position.set(tw.x + tw.w * 0.5 + 0.04, wy, tw.z); mapGroup.add(wRight);
       roofPlatforms.push({ minX: tw.x - tw.w * 0.55, maxX: tw.x + tw.w * 0.55, minZ: tw.z - tw.d * 0.55, maxZ: tw.z + tw.d * 0.55, topY: tw.h, isBridge: false });
       wallColliders.push({ minX: tw.x - tw.w * 0.5, maxX: tw.x + tw.w * 0.5, minZ: tw.z - tw.d * 0.5, maxZ: tw.z + tw.d * 0.5, minY: 0, topY: tw.h, blocksLOS: true });
-      occluders.push({ cx: tw.x, cz: tw.z, mats: [tMat], topY: tw.h, radius: Math.max(tw.w, tw.d) * 0.8 + 3 });
+      occluders.push({ cx: tw.x, cz: tw.z, mats: [tMat, trimMat, darkTrimMat, winMat], topY: tw.h + 0.8, radius: Math.max(tw.w, tw.d) * 0.8 + 3 });
 
       // Towers use jump/dash access; no detached exterior staircase
     });
@@ -2051,7 +2069,7 @@
   }
 
   function startMatch(room, syncMeta = null) { document.body.classList.remove("gate-preview-active");
-    waitingOverlay.classList.add("hidden"); resultOverlay.classList.add("hidden"); room.status = "playing";
+    waitingOverlay.classList.add("hidden"); resultOverlay.classList.add("hidden"); room.status = "playing"; if (typeof randomizeMatchInteractives === "function") randomizeMatchInteractives(room.id);
     const roster = (syncMeta && Array.isArray(syncMeta.players) && syncMeta.players.length)
       ? syncMeta.players
       : [...room.players].sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -2802,9 +2820,26 @@
         if (m === Math.abs(p.x - minX)) p.x = minX; else if (m === Math.abs(maxX - p.x)) p.x = maxX; else if (m === Math.abs(p.z - minZ)) p.z = minZ; else p.z = maxZ;
       }
     }
-    // Only block when door is closed AND character is on the ground floor; once opened, characters walk straight through!
+    // Block closed doorway, and when opened, block the swung-open door leaf itself so players can't walk through it
     for (const d of doors) {
-      if (d.open || d.openAnim > 0.35 || p.y >= d.height - 0.2) continue;
+      if (p.y >= d.height - 0.2) continue;
+      if (d.open && d.openAnim > 0.35) {
+        const dir = d.outDir || 1;
+        const leafX = d.isHoriz ? d.x + d.width * 0.42 : d.x + d.width * 0.45 * dir;
+        const leafZ = d.isHoriz ? d.z + d.width * 0.45 * dir : d.z + d.width * 0.42;
+        const lhw = d.isHoriz ? 0.35 : d.width * 0.42;
+        const lhd = d.isHoriz ? d.width * 0.42 : 0.35;
+        const minX = leafX - lhw - PLAYER_RADIUS, maxX = leafX + lhw + PLAYER_RADIUS;
+        const minZ = leafZ - lhd - PLAYER_RADIUS, maxZ = leafZ + lhd + PLAYER_RADIUS;
+        if (p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ) {
+          const m = Math.min(Math.abs(p.x - minX), Math.abs(maxX - p.x), Math.abs(p.z - minZ), Math.abs(maxZ - p.z));
+          if (m === Math.abs(p.x - minX)) p.x = minX;
+          else if (m === Math.abs(maxX - p.x)) p.x = maxX;
+          else if (m === Math.abs(p.z - minZ)) p.z = minZ;
+          else p.z = maxZ;
+        }
+        continue;
+      }
       const hw = d.isHoriz ? d.width * 0.45 : 0.65, hd = d.isHoriz ? 0.65 : d.width * 0.45;
       if (p.x > d.x - hw - PLAYER_RADIUS * 0.65 && p.x < d.x + hw + PLAYER_RADIUS * 0.65 && p.z > d.z - hd - PLAYER_RADIUS * 0.65 && p.z < d.z + hd + PLAYER_RADIUS * 0.65) {
         p.x = prevX; p.z = prevZ;
