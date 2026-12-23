@@ -1590,106 +1590,46 @@
   }
   
   const gateMapPreviewCache = {};
+  let previewRenderBusy = false;
   function getGateMapPreviewUrl(themeId) {
     if (gateMapPreviewCache[themeId]) return gateMapPreviewCache[themeId];
     const t = THEMES[themeId];
-    if (!t) return "";
-    const c = document.createElement("canvas");
-    c.width = 400;
-    c.height = 280;
-    const ctx = c.getContext("2d");
+    if (!t || !renderer || !scene || !camera || previewRenderBusy) return "";
+    // Only capture when on lobby (avoid disturbing active gameplay)
+    if (state.screen !== "lobby") return "";
+    try {
+      previewRenderBusy = true;
+      const prevSize = new THREE.Vector2();
+      renderer.getSize(prevSize);
+      const prevPos = camera.position.clone();
+      const prevRot = camera.rotation.clone();
+      const prevAspect = camera.aspect;
 
-    // Helper: convert world (x, z) to canvas (px, py)
-    const toX = x => ((x + WORLD.halfW) / (WORLD.halfW * 2)) * c.width;
-    const toY = z => ((z + WORLD.halfD) / (WORLD.halfD * 2)) * c.height;
-    const toW = w => (w / (WORLD.halfW * 2)) * c.width;
-    const toH = d => (d / (WORLD.halfD * 2)) * c.height;
+      // Render a crisp 3D isometric overview of the actual realm
+      const pw = 420, ph = 260;
+      buildThemeMap(themeId);
+      camera.aspect = pw / ph;
+      camera.updateProjectionMatrix();
+      camera.position.set(34, 30, 38);
+      camera.lookAt(0, 1.5, 0);
+      renderer.setSize(pw, ph, false);
+      renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL("image/jpeg", 0.82);
 
-    const hex = n => "#" + (n >>> 0).toString(16).padStart(6, "0");
+      // Restore renderer & camera
+      renderer.setSize(prevSize.x, prevSize.y, false);
+      camera.aspect = prevAspect;
+      camera.position.copy(prevPos);
+      camera.rotation.copy(prevRot);
+      camera.updateProjectionMatrix();
 
-    // Ground base
-    ctx.fillStyle = t.groundHex || "#475569";
-    ctx.fillRect(0, 0, c.width, c.height);
-
-    // Subtle ground grid / texture
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < c.width; x += 28) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke();
+      gateMapPreviewCache[themeId] = url;
+      previewRenderBusy = false;
+      return url;
+    } catch (_) {
+      previewRenderBusy = false;
+      return "";
     }
-    for (let y = 0; y < c.height; y += 28) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
-    }
-
-    // River
-    if (t.river) {
-      ctx.fillStyle = hex(t.waterColor || 0x38bdf8);
-      if (t.river.axis === "z") {
-        const rw = toW(t.river.width);
-        ctx.fillRect(toX(t.river.pos) - rw / 2, 0, rw, c.height);
-        ctx.fillStyle = "rgba(224,242,254,0.22)";
-        ctx.fillRect(toX(t.river.pos) - rw * 0.16, 0, rw * 0.32, c.height);
-      } else {
-        const rh = toH(t.river.width);
-        ctx.fillRect(0, toY(t.river.pos) - rh / 2, c.width, rh);
-        ctx.fillStyle = "rgba(224,242,254,0.22)";
-        ctx.fillRect(0, toY(t.river.pos) - rh * 0.16, c.width, rh * 0.32);
-      }
-    }
-
-    // Bridges
-    if (Array.isArray(t.bridges)) {
-      ctx.fillStyle = hex(t.bridgeColor || 0x8c5a3c);
-      t.bridges.forEach(b => {
-        const bw = toW(b.w), bh = toH(b.d);
-        ctx.fillRect(toX(b.x) - bw / 2, toY(b.z) - bh / 2, bw, bh);
-        ctx.strokeStyle = "rgba(255,255,255,0.25)";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(toX(b.x) - bw / 2, toY(b.z) - bh / 2, bw, bh);
-      });
-    }
-
-    // Trees
-    if (Array.isArray(t.trees)) {
-      ctx.fillStyle = hex(t.treeLeaf || 0x22c55e);
-      t.trees.forEach(([tx, tz]) => {
-        ctx.beginPath();
-        ctx.arc(toX(tx), toY(tz), 9, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
-    // Houses (roofs + subtle shadow)
-    if (Array.isArray(t.houses)) {
-      t.houses.forEach(h => {
-        const hw = toW(h.w), hh = toH(h.d);
-        const rx = toX(h.x) - hw / 2, ry = toY(h.z) - hh / 2;
-        ctx.fillStyle = "rgba(0,0,0,0.28)";
-        ctx.fillRect(rx + 4, ry + 5, hw, hh);
-        ctx.fillStyle = hex(t.roofHex || 0x94a3b8);
-        ctx.fillRect(rx, ry, hw, hh);
-        ctx.strokeStyle = "rgba(255,255,255,0.22)";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(rx, ry, hw, hh);
-      });
-    }
-
-    // Towers
-    if (Array.isArray(t.towers)) {
-      t.towers.forEach(tw => {
-        const twW = toW(tw.w), twH = toH(tw.d);
-        const rx = toX(tw.x) - twW / 2, ry = toY(tw.z) - twH / 2;
-        ctx.fillStyle = hex(tw.color || 0x64748b);
-        ctx.fillRect(rx, ry, twW, twH);
-        ctx.strokeStyle = "rgba(255,255,255,0.35)";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(rx, ry, twW, twH);
-      });
-    }
-
-    const url = c.toDataURL("image/png");
-    gateMapPreviewCache[themeId] = url;
-    return url;
   }
 
   function renderLobby() {
@@ -1715,7 +1655,7 @@
       const durSelect = `<select class="gate-dur-select" aria-label="Match duration" ${canSetCap ? "" : "disabled"} style="background:rgba(15,23,42,0.75);color:#e2e8f0;border:1px solid rgba(148,163,184,0.35);border-radius:6px;padding:1px 5px;font-size:11px;margin-left:4px;">` +
         [[60, "1:00"], [120, "2:00"], [150, "2:30"], [180, "3:00"], [300, "5:00"], [0, "∞"]].map(([v, lbl]) => `<option value="${v}" ${v === dur ? "selected" : ""}>${lbl}</option>`).join("") +
         `</select>`;
-      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}${durSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}><span>${realmIcon}</span> ${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
+      card.innerHTML = `<div class="gate-top"><span class="gate-tag"><span class="gate-icon">${realmIcon}</span> ${room.tag}</span><span>${count}/${cap}${capSelect}${durSelect}</span></div><h2>${room.name}</h2><p>${room.desc}</p><div class="slot-bars">${bars}</div><button class="enter-btn" ${count >= cap ? "disabled" : ""}>${count >= cap ? tStr("gate_sealed") : tStr("enter_gate")}</button>`;
       const sel = card.querySelector(".gate-cap-select");
       if (sel) {
         sel.addEventListener("change", (ev) => {
@@ -3800,25 +3740,72 @@
       if (state.screen === "lobby") {
         drawLobbyValley();
       } else if (!state.match && waitingOverlay && !waitingOverlay.classList.contains("hidden")) {
-        // Gate Assembly cinematic trailer backdrop
+        // Gate Assembly cinematic trailer backdrop (camera orbit, shifting shadows, foliage, river, motes, props)
         const t = state.time * 0.16;
         const r = 46;
         camera.position.set(Math.sin(t) * r, 26 + Math.sin(t * 0.7) * 4, Math.cos(t) * r);
         camera.lookAt(0, 2.5, 0);
-        if (windTrees && windTrees.length) {
-          for (const wt of windTrees) {
-            if (wt && wt.crown) wt.crown.rotation.z = Math.sin(state.time * 1.4 + wt.phase) * 0.04;
-          }
+
+        // Moving sunlight so shadows sweep gently across the realm
+        if (typeof sun !== "undefined" && sun) {
+          const sunAng = state.time * 0.22;
+          sun.position.set(Math.cos(sunAng) * 52, 38 + Math.sin(sunAng * 0.8) * 6, Math.sin(sunAng) * 44);
+          sun.updateMatrixWorld();
+        }
+        // Flowing river texture + bands
+        if (riverTex) {
+          riverTex.offset.y -= dt * 0.35;
         }
         if (riverFlowBands && riverFlowBands.length) {
           for (const rb of riverFlowBands) {
             if (!rb || !rb.mesh) continue;
-            const sway = ((state.time * 4.5 + rb.phase * 7) % 64) - 32;
+            const sway = ((state.time * 5.2 + rb.phase * 7) % 64) - 32;
             if (rb.isVert) rb.mesh.position.z = sway;
             else rb.mesh.position.x = sway;
           }
         }
-        if (windMotes) windMotes.rotation.y += dt * 0.06;
+        // Trees & grass tufts swaying in the breeze
+        if (windTrees && windTrees.length) {
+          for (const wt of windTrees) {
+            if (wt && wt.crown) {
+              wt.crown.rotation.z = Math.sin(state.time * 1.5 + wt.phase) * 0.06;
+              wt.crown.rotation.x = Math.cos(state.time * 1.1 + wt.phase) * 0.03;
+            }
+          }
+        }
+        if (grassTufts && grassTufts.length) {
+          for (const gt of grassTufts) {
+            if (gt && gt.mesh) {
+              gt.mesh.rotation.z = Math.sin(state.time * 2.1 + gt.phase) * 0.14;
+            }
+          }
+        }
+        // Drifting sunlight shafts
+        if (sunShafts && sunShafts.length) {
+          for (const sf of sunShafts) {
+            if (sf && sf.mesh) {
+              sf.mesh.position.x = sf.baseX + Math.sin(state.time * 0.38 + sf.phase) * 5.5;
+            }
+          }
+        }
+        // Animated interactives (portals & beacons pulsing/spinning)
+        if (interactives && interactives.length) {
+          for (const it of interactives) {
+            if (!it || !it.mesh) continue;
+            if (it.type === "portal") it.mesh.rotation.z += dt * 1.25;
+            if (it.type === "beacon") {
+              it.mesh.rotation.y += dt * 1.6;
+              it.mesh.position.y = Math.sin(state.time * 2.2 + it.x) * 0.18;
+            }
+            if (it.type === "shrine") {
+              it.mesh.rotation.y += dt * 0.9;
+            }
+          }
+        }
+        if (windMotes) {
+          windMotes.rotation.y += dt * 0.08;
+          windMotes.position.y = Math.sin(state.time * 0.8) * 0.9;
+        }
       } else {
         updateMatch(dt);
       }
