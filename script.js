@@ -1182,7 +1182,7 @@
           const deck = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.35, d - 0.3), deckMat);
           deck.position.set(x, yBase, z); deck.receiveShadow = true; mapGroup.add(deck);
           roofPlatforms.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, topY: yBase + 0.18, isBridge: false });
-          occluders.push({ cx: x, cz: z, mats: [deckMat], topY: yBase + 0.18, radius: Math.max(w, d) * 0.72 });
+          occluders.push({ cx: x, cz: z, minX: x - hw - 1.2, maxX: x + hw + 1.2, minZ: z - hd - 1.2, maxZ: z + hd + 1.2, isDeck: true, mats: [deckMat], topY: yBase + 0.18, radius: Math.max(w, d) * 0.9 });
         }
       }
 
@@ -1191,7 +1191,7 @@
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
       roof.position.set(x, topH + 0.25, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
-      occluders.push({ cx: x, cz: z, mats: [rMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.72 });
+      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
 
       // Outdoor & multi-storey staircases to reach upper decks and rooftops cleanly
       if (storeys >= 1) addStaircase(x, z + hd * 0.45, 2.8, 0, storeyH, "north", bridgeMat);
@@ -1206,7 +1206,8 @@
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
         leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
         pivot.add(leaf); mapGroup.add(pivot);
-        doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
+        const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
+        doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
       });
 
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), lampMat); bulb.position.set(x, topH - 0.5, z);
@@ -1595,7 +1596,7 @@
     if (Date.now() < inputFocusGuardUntil) return;
     roomsGrid.innerHTML = "";
     state.rooms.forEach(room => {
-      const card = document.createElement("article"); card.className = "gate-card";
+      const card = document.createElement("article"); card.className = `gate-card realm-bg-${room.id}`;
       const count = room.players.length;
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
       const canSetCap = count === 0 || room.hostId === clientId;
@@ -2505,7 +2506,7 @@
     accentRings.push({ mesh: ring, mat, age: 0, duration, maxScale });
   }
   function updateDoors(dt) {
-    doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52); d.leaf.position.x = d.openAnim * (d.width * 0.45); });
+    doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); const dir = d.outDir || 1; d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52) * dir; d.leaf.position.x = d.openAnim * (d.width * 0.42); d.leaf.position.z = d.openAnim * (d.width * 0.45) * dir; });
     for (let i = accentRings.length - 1; i >= 0; i--) {
       const r = accentRings[i];
       r.age += dt;
@@ -2646,8 +2647,9 @@
         const occRadius = Math.max(2.6, (o.radius || 5) * 0.52);
         const inFrontOfPlayer = t > 0.05 && t < 0.98;
         const heightBlocks = (me.y + 1.8) < (o.topY || 12) && camY > (me.y + 0.5);
-        if (distToRay < occRadius && inFrontOfPlayer && heightBlocks) {
-          target = 0.22;
+        const underDeck = o.isDeck && me.y < (o.topY - 0.15) && me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
+        if (underDeck || (distToRay < occRadius && inFrontOfPlayer && heightBlocks)) {
+          target = 0.18;
         }
       }
       for (const m of o.mats) {

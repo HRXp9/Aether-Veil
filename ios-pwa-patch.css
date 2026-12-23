@@ -192,3 +192,41 @@ html, body, #app, #lobby-screen, #game-screen {
   pointer-events: none;
   z-index: 25;
 }
+
+/* v87: Map-themed atmospheric backdrops for Lobby Gate Cards */
+.gate-card {
+  position: relative;
+  overflow: hidden;
+  background-size: cover !important;
+  background-position: center !important;
+}
+.gate-card > * {
+  position: relative;
+  z-index: 2;
+}
+.gate-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(10, 15, 28, 0.38) 0%, rgba(10, 15, 28, 0.78) 100%);
+  pointer-events: none;
+}
+.gate-card.realm-bg-1 {
+  background:
+    radial-gradient(circle at 78% 24%, rgba(251, 191, 36, 0.32), transparent 42%),
+    radial-gradient(circle at 22% 76%, rgba(100, 116, 139, 0.38), transparent 48%),
+    linear-gradient(135deg, #1e293b 0%, #334155 45%, #0f172a 100%) !important;
+}
+.gate-card.realm-bg-2 {
+  background:
+    radial-gradient(circle at 76% 22%, rgba(244, 114, 182, 0.38), transparent 44%),
+    radial-gradient(circle at 25% 78%, rgba(56, 189, 248, 0.32), transparent 46%),
+    linear-gradient(135deg, #3b1d4a 0%, #1e3a5f 52%, #0f172a 100%) !important;
+}
+.gate-card.realm-bg-3 {
+  background:
+    radial-gradient(circle at 80% 24%, rgba(34, 211, 238, 0.36), transparent 42%),
+    radial-gradient(circle at 22% 74%, rgba(99, 102, 241, 0.34), transparent 46%),
+    linear-gradient(135deg, #0b192f 0%, #164e63 50%, #090d1a 100%) !important;
+}
