@@ -230,3 +230,44 @@ html, body, #app, #lobby-screen, #game-screen {
     radial-gradient(circle at 22% 74%, rgba(99, 102, 241, 0.34), transparent 46%),
     linear-gradient(135deg, #0b192f 0%, #164e63 50%, #090d1a 100%) !important;
 }
+
+/* v88: Faded actual-map backdrop on gate cards + upgraded Enter Gate button */
+.gate-card {
+  position: relative !important;
+  overflow: hidden !important;
+  background-size: cover !important;
+  background-position: center !important;
+  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42) !important;
+}
+.gate-card::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  background: linear-gradient(180deg, rgba(10, 15, 28, 0.34) 0%, rgba(10, 15, 28, 0.72) 100%) !important;
+  pointer-events: none !important;
+}
+.gate-card .enter-btn,
+.gate-card .gate-enter-btn,
+.gate-card button.primary,
+.gate-card .relic-btn.primary {
+  position: relative !important;
+  overflow: hidden !important;
+  border-radius: 999px !important;
+  padding: 9px 18px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  border: 1px solid rgba(186, 230, 253, 0.65) !important;
+  background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #8b5cf6 100%) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 6px 18px rgba(56, 189, 248, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+  transition: transform 0.14s ease, box-shadow 0.14s ease !important;
+}
+.gate-card .enter-btn:active,
+.gate-card .gate-enter-btn:active,
+.gate-card button.primary:active,
+.gate-card .relic-btn.primary:active {
+  transform: scale(0.96) !important;
+  box-shadow: 0 3px 10px rgba(56, 189, 248, 0.28) !important;
+}

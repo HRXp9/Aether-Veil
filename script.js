@@ -1588,6 +1588,110 @@
     wrap.appendChild(btn);
     selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
   }
+  
+  const gateMapPreviewCache = {};
+  function getGateMapPreviewUrl(themeId) {
+    if (gateMapPreviewCache[themeId]) return gateMapPreviewCache[themeId];
+    const t = THEMES[themeId];
+    if (!t) return "";
+    const c = document.createElement("canvas");
+    c.width = 400;
+    c.height = 280;
+    const ctx = c.getContext("2d");
+
+    // Helper: convert world (x, z) to canvas (px, py)
+    const toX = x => ((x + WORLD.halfW) / (WORLD.halfW * 2)) * c.width;
+    const toY = z => ((z + WORLD.halfD) / (WORLD.halfD * 2)) * c.height;
+    const toW = w => (w / (WORLD.halfW * 2)) * c.width;
+    const toH = d => (d / (WORLD.halfD * 2)) * c.height;
+
+    const hex = n => "#" + (n >>> 0).toString(16).padStart(6, "0");
+
+    // Ground base
+    ctx.fillStyle = t.groundHex || "#475569";
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Subtle ground grid / texture
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < c.width; x += 28) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke();
+    }
+    for (let y = 0; y < c.height; y += 28) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+    }
+
+    // River
+    if (t.river) {
+      ctx.fillStyle = hex(t.waterColor || 0x38bdf8);
+      if (t.river.axis === "z") {
+        const rw = toW(t.river.width);
+        ctx.fillRect(toX(t.river.pos) - rw / 2, 0, rw, c.height);
+        ctx.fillStyle = "rgba(224,242,254,0.22)";
+        ctx.fillRect(toX(t.river.pos) - rw * 0.16, 0, rw * 0.32, c.height);
+      } else {
+        const rh = toH(t.river.width);
+        ctx.fillRect(0, toY(t.river.pos) - rh / 2, c.width, rh);
+        ctx.fillStyle = "rgba(224,242,254,0.22)";
+        ctx.fillRect(0, toY(t.river.pos) - rh * 0.16, c.width, rh * 0.32);
+      }
+    }
+
+    // Bridges
+    if (Array.isArray(t.bridges)) {
+      ctx.fillStyle = hex(t.bridgeColor || 0x8c5a3c);
+      t.bridges.forEach(b => {
+        const bw = toW(b.w), bh = toH(b.d);
+        ctx.fillRect(toX(b.x) - bw / 2, toY(b.z) - bh / 2, bw, bh);
+        ctx.strokeStyle = "rgba(255,255,255,0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(toX(b.x) - bw / 2, toY(b.z) - bh / 2, bw, bh);
+      });
+    }
+
+    // Trees
+    if (Array.isArray(t.trees)) {
+      ctx.fillStyle = hex(t.treeLeaf || 0x22c55e);
+      t.trees.forEach(([tx, tz]) => {
+        ctx.beginPath();
+        ctx.arc(toX(tx), toY(tz), 9, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Houses (roofs + subtle shadow)
+    if (Array.isArray(t.houses)) {
+      t.houses.forEach(h => {
+        const hw = toW(h.w), hh = toH(h.d);
+        const rx = toX(h.x) - hw / 2, ry = toY(h.z) - hh / 2;
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(rx + 4, ry + 5, hw, hh);
+        ctx.fillStyle = hex(t.roofHex || 0x94a3b8);
+        ctx.fillRect(rx, ry, hw, hh);
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx, ry, hw, hh);
+      });
+    }
+
+    // Towers
+    if (Array.isArray(t.towers)) {
+      t.towers.forEach(tw => {
+        const twW = toW(tw.w), twH = toH(tw.d);
+        const rx = toX(tw.x) - twW / 2, ry = toY(tw.z) - twH / 2;
+        ctx.fillStyle = hex(tw.color || 0x64748b);
+        ctx.fillRect(rx, ry, twW, twH);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx, ry, twW, twH);
+      });
+    }
+
+    const url = c.toDataURL("image/png");
+    gateMapPreviewCache[themeId] = url;
+    return url;
+  }
+
   function renderLobby() {
     if (state.currentRoomId) { const r = state.rooms.find(x => x.id === state.currentRoomId); if (r && Array.isArray(r.players)) ensureUniquePlayerNames(r.players); }
     if (openDdMenu) return;
@@ -1597,6 +1701,8 @@
     roomsGrid.innerHTML = "";
     state.rooms.forEach(room => {
       const card = document.createElement("article"); card.className = `gate-card realm-bg-${room.id}`;
+      const previewUrl = getGateMapPreviewUrl(room.id);
+      if (previewUrl) card.style.backgroundImage = `url(${previewUrl})`;
       const count = room.players.length;
       const cap = Math.max(2, Math.min(MAX_PLAYERS, Number(room.maxPlayers) || MAX_PLAYERS));
       const canSetCap = count === 0 || room.hostId === clientId;
