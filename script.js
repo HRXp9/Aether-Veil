@@ -1914,7 +1914,7 @@
     broadcastRooms(); syncWaitingOverlay();
   }
 
-  function showWaiting(room) { waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
+  function showWaiting(room) { document.body.classList.add("gate-preview-active"); waitingOverlay.classList.remove("hidden"); resultOverlay.classList.add("hidden"); document.getElementById("wait-room-title").textContent = room.name; syncWaitingOverlay(); }
   function formatMatchDuration(sec) {
     if (sec === 0) return "∞";
     const s = Math.max(0, Number(sec) || 0);
@@ -2091,7 +2091,7 @@
     startCountdownTimer = setInterval(tick, 1000);
   }
 
-  function startMatch(room, syncMeta = null) {
+  function startMatch(room, syncMeta = null) { document.body.classList.remove("gate-preview-active");
     waitingOverlay.classList.add("hidden"); resultOverlay.classList.add("hidden"); room.status = "playing";
     const roster = (syncMeta && Array.isArray(syncMeta.players) && syncMeta.players.length)
       ? syncMeta.players
@@ -2189,7 +2189,7 @@
   function getMe() { return state.match ? (state.match.players.find(p => p.id === clientId) || state.match.players[0]) : null; }
   function showBanner(text, ms = 2400) { statusBanner.textContent = text; statusBanner.classList.remove("hidden"); clearTimeout(showBanner._t); showBanner._t = setTimeout(() => statusBanner.classList.add("hidden"), ms); }
   function switchScreen(name) { state.screen = name; lobbyScreen.classList.toggle("active", name === "lobby"); gameScreen.classList.toggle("active", name === "game"); if (name === "game") { document.body.classList.remove("ios-scroll-lock"); } if (name === "lobby") renderLobby(); checkOrientation(); }
-  function leaveRoom() {
+  function leaveRoom() { document.body.classList.remove("gate-preview-active");
     clearStartCountdown();
     const prevRoomId = state.currentRoomId;
     state.currentRoomId = null;
@@ -3797,8 +3797,31 @@
       lastTs = ts;
       state.time += dt;
       updateInteractivesCooldownVisuals(dt);
-      if (state.screen === "lobby") drawLobbyValley();
-      else updateMatch(dt);
+      if (state.screen === "lobby") {
+        drawLobbyValley();
+      } else if (!state.match && waitingOverlay && !waitingOverlay.classList.contains("hidden")) {
+        // Gate Assembly cinematic trailer backdrop
+        const t = state.time * 0.16;
+        const r = 46;
+        camera.position.set(Math.sin(t) * r, 26 + Math.sin(t * 0.7) * 4, Math.cos(t) * r);
+        camera.lookAt(0, 2.5, 0);
+        if (windTrees && windTrees.length) {
+          for (const wt of windTrees) {
+            if (wt && wt.crown) wt.crown.rotation.z = Math.sin(state.time * 1.4 + wt.phase) * 0.04;
+          }
+        }
+        if (riverFlowBands && riverFlowBands.length) {
+          for (const rb of riverFlowBands) {
+            if (!rb || !rb.mesh) continue;
+            const sway = ((state.time * 4.5 + rb.phase * 7) % 64) - 32;
+            if (rb.isVert) rb.mesh.position.z = sway;
+            else rb.mesh.position.x = sway;
+          }
+        }
+        if (windMotes) windMotes.rotation.y += dt * 0.06;
+      } else {
+        updateMatch(dt);
+      }
       if (renderer && scene && camera) {
         if (renderer.domElement && renderer.domElement.parentElement !== mount) {
           const mountEl = document.getElementById("three-mount");

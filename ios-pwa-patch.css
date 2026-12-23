@@ -212,24 +212,9 @@ html, body, #app, #lobby-screen, #game-screen {
   background: linear-gradient(180deg, rgba(10, 15, 28, 0.38) 0%, rgba(10, 15, 28, 0.78) 100%);
   pointer-events: none;
 }
-.gate-card.realm-bg-1 {
-  background:
-    radial-gradient(circle at 78% 24%, rgba(251, 191, 36, 0.32), transparent 42%),
-    radial-gradient(circle at 22% 76%, rgba(100, 116, 139, 0.38), transparent 48%),
-    linear-gradient(135deg, #1e293b 0%, #334155 45%, #0f172a 100%) !important;
-}
-.gate-card.realm-bg-2 {
-  background:
-    radial-gradient(circle at 76% 22%, rgba(244, 114, 182, 0.38), transparent 44%),
-    radial-gradient(circle at 25% 78%, rgba(56, 189, 248, 0.32), transparent 46%),
-    linear-gradient(135deg, #3b1d4a 0%, #1e3a5f 52%, #0f172a 100%) !important;
-}
-.gate-card.realm-bg-3 {
-  background:
-    radial-gradient(circle at 80% 24%, rgba(34, 211, 238, 0.36), transparent 42%),
-    radial-gradient(circle at 22% 74%, rgba(99, 102, 241, 0.34), transparent 46%),
-    linear-gradient(135deg, #0b192f 0%, #164e63 50%, #090d1a 100%) !important;
-}
+
+
+
 
 /* v88: Faded actual-map backdrop on gate cards + upgraded Enter Gate button */
 .gate-card {
@@ -270,4 +255,70 @@ html, body, #app, #lobby-screen, #game-screen {
 .gate-card .relic-btn.primary:active {
   transform: scale(0.96) !important;
   box-shadow: 0 3px 10px rgba(56, 189, 248, 0.28) !important;
+}
+
+/* v89: Actual faded map preview image on gate cards + compact darker 3D Enter Gate button */
+.gate-card {
+  position: relative !important;
+  overflow: hidden !important;
+  background-color: #0b1120 !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+.gate-card::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 1 !important;
+  background: linear-gradient(180deg, rgba(10, 15, 28, 0.24) 0%, rgba(10, 15, 28, 0.68) 100%) !important;
+  pointer-events: none !important;
+}
+.gate-card .enter-btn,
+.gate-card .gate-enter-btn,
+.gate-card button.primary,
+.gate-card .relic-btn.primary {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 6px 14px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
+  color: #e0f2fe !important;
+  border: 1px solid rgba(56, 189, 248, 0.55) !important;
+  box-shadow:
+    0 3px 0 #020617,
+    0 6px 14px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(125, 211, 252, 0.45) !important;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.15s ease !important;
+}
+.gate-card .enter-btn:active,
+.gate-card .gate-enter-btn:active,
+.gate-card button.primary:active,
+.gate-card .relic-btn.primary:active {
+  transform: translateY(2px) !important;
+  box-shadow:
+    0 1px 0 #020617,
+    0 3px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(125, 211, 252, 0.35) !important;
+}
+
+/* v89: Gate Assembly trailer backdrop — hide touch controls & lighten overlay scrim */
+body.gate-preview-active .touch-layer,
+body.gate-preview-active #joystick-zone,
+body.gate-preview-active .action-cluster,
+body.gate-preview-active #btn-hook {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.gate-preview-active #waiting-overlay {
+  background: rgba(6, 10, 18, 0.34) !important;
+  backdrop-filter: blur(2px) !important;
+  -webkit-backdrop-filter: blur(2px) !important;
 }
