@@ -1428,6 +1428,18 @@
     g.userData.legR = legR;
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.25, 10), armorMat); torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
     g.userData.torso = torso;
+    const armGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.68, 8);
+    const handGeo = new THREE.SphereGeometry(0.13, 8, 8);
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 });
+    const armL = new THREE.Group(); armL.position.set(-0.66, 1.56, 0);
+    const armLMesh = new THREE.Mesh(armGeo, armorMat); armLMesh.position.y = -0.26; armLMesh.castShadow = true; armL.add(armLMesh);
+    const handL = new THREE.Mesh(handGeo, skinMat); handL.position.y = -0.62; armL.add(handL);
+    const armR = new THREE.Group(); armR.position.set(0.66, 1.56, 0);
+    const armRMesh = new THREE.Mesh(armGeo, armorMat); armRMesh.position.y = -0.26; armRMesh.castShadow = true; armR.add(armRMesh);
+    const handR = new THREE.Mesh(handGeo, skinMat); handR.position.y = -0.62; armR.add(handR);
+    g.add(armL); g.add(armR);
+    g.userData.armL = armL;
+    g.userData.armR = armR;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
     const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
@@ -2626,8 +2638,11 @@
 
   function updateEnvironmentAnimations(dt) {
     const t = state.time;
-    if (riverTex) { riverTex.offset.y -= dt * 0.35; riverTex.offset.x = Math.sin(t * 0.45) * 0.04; }
-    if (riverMesh) riverMesh.position.y = 0.02 + Math.sin(t * 1.8) * 0.025;
+    if (riverTex) {
+      riverTex.offset.y -= dt * 0.48;
+      riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
+    }
+    if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     for (const b of riverFlowBands) {
       const span = (b.isVert ? WORLD.halfD : WORLD.halfW) * 2 + 10;
       const speed = 4.2;
@@ -3107,13 +3122,26 @@
         mesh.position.set(p.x, p.y, p.z);
         if (mesh.userData.legL && mesh.userData.legR) {
           if (moveSpd > 0.35 && !p.caught) {
-            const swing = Math.sin(state.time * 14 + (p.id.length * 1.7)) * Math.min(0.85, moveSpd * 0.08);
+            const phase = state.time * 14 + (p.id.length * 1.7);
+            const swing = Math.sin(phase) * Math.min(0.85, moveSpd * 0.08);
             mesh.userData.legL.rotation.x = swing;
             mesh.userData.legR.rotation.x = -swing;
-            if (mesh.userData.torso) mesh.userData.torso.position.y = 1.18 + Math.abs(Math.sin(state.time * 14 + (p.id.length * 1.7))) * 0.1;
+            if (mesh.userData.armL && mesh.userData.armR) {
+              mesh.userData.armL.rotation.x = -swing * 0.9;
+              mesh.userData.armR.rotation.x = swing * 0.9;
+              mesh.userData.armL.position.y = 1.56 + Math.abs(Math.sin(phase)) * 0.07;
+              mesh.userData.armR.position.y = 1.56 + Math.abs(Math.sin(phase)) * 0.07;
+            }
+            if (mesh.userData.torso) mesh.userData.torso.position.y = 1.18 + Math.abs(Math.sin(phase)) * 0.1;
           } else {
             mesh.userData.legL.rotation.x *= 0.8;
             mesh.userData.legR.rotation.x *= 0.8;
+            if (mesh.userData.armL && mesh.userData.armR) {
+              mesh.userData.armL.rotation.x *= 0.8;
+              mesh.userData.armR.rotation.x *= 0.8;
+              mesh.userData.armL.position.y = 1.56;
+              mesh.userData.armR.position.y = 1.56;
+            }
             if (mesh.userData.torso) mesh.userData.torso.position.y = 1.18;
           }
         } mesh.rotation.y = p.yaw;
@@ -3138,10 +3166,11 @@
         if (p.caught) opacity = 0.32;
         mesh.visible = visible;
         if (mesh.userData.nameSprite) {
-          mesh.userData.nameSprite.visible = visible;
+          const hideTagBehindWall = (me && me.role === "seeker" && p.role === "hider" && !p.caught && !canSee);
+          mesh.userData.nameSprite.visible = visible && !hideTagBehindWall;
           if (mesh.userData.nameSprite.material) {
             mesh.userData.nameSprite.material.transparent = true;
-            mesh.userData.nameSprite.material.opacity = opacity;
+            mesh.userData.nameSprite.material.opacity = hideTagBehindWall ? 0 : opacity;
           }
         }
         mesh.userData.materials.forEach(mat => {
@@ -3830,7 +3859,11 @@
         }
         // Flowing river texture + bands
         if (riverTex) {
-          riverTex.offset.y -= dt * 0.35;
+          riverTex.offset.y -= dt * 0.48;
+          riverTex.offset.x = Math.sin(state.time * 0.6) * 0.055 + Math.cos(state.time * 1.15) * 0.022;
+        }
+        if (riverMesh) {
+          riverMesh.position.y = 0.02 + Math.sin(state.time * 2.1) * 0.032 + Math.cos(state.time * 3.4) * 0.012;
         }
         if (riverFlowBands && riverFlowBands.length) {
           for (const rb of riverFlowBands) {
