@@ -933,6 +933,55 @@
     return tex;
   }
 
+  
+  const lobbyScreen = document.getElementById("lobby-screen"), gameScreen = document.getElementById("game-screen");
+  const roomsGrid = document.getElementById("rooms-grid"), nameInput = document.getElementById("player-name");
+  const soundToggle = document.getElementById("sound-toggle"), waitingOverlay = document.getElementById("waiting-overlay");
+  const resultOverlay = document.getElementById("result-overlay"), statusBanner = document.getElementById("status-banner");
+  const rotateHint = document.getElementById("rotate-hint");
+
+  const mount = document.getElementById("three-mount");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.24;
+  mount.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 420);
+  camera.position.set(0, 56, 46);
+
+  const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
+  sun.position.set(44, 42, 28); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+  const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+  sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
+
+  const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+  sunOrb.visible = false; // hidden to prevent camera-blocking disc in top-down/follow views
+  scene.add(sunOrb);
+
+  let mapGroup = new THREE.Group(); scene.add(mapGroup);
+  let wallColliders = [];
+  let occluders = [];
+  let stairRamps = [];
+  let roofPlatforms = [];
+  let houseZones = [];
+  let doors = [];
+  let riverZone = { axis: "z", pos: 0, halfW: 3.1 };
+  let riverTex = null;
+  let riverMesh = null;
+  let riverFlowBands = [];
+  let stairOccludeMats = [];
+  let windTrees = [];
+  let grassTufts = [];
+  let windMotes = null;
+  let sunShafts = [];
+  let accentRings = [];
+  let interactives = [];
+  let hidingProps = [];
+
   function addTree(x, z, leafColor, scale = 1, collide = true) {
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, transparent: true, opacity: 1 });
     const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.72, transparent: true, opacity: 1 });
