@@ -983,15 +983,31 @@
   let hidingProps = [];
 
   function addTree(x, z, leafColor, scale = 1, collide = true) {
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5338, roughness: 0.85, transparent: true, opacity: 1 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.72, transparent: true, opacity: 1 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * scale, 0.52 * scale, 2.6 * scale, 7), trunkMat);
-    trunk.position.set(x, 1.3 * scale, z); trunk.castShadow = true; trunk.receiveShadow = true;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(2.1 * scale, 4.6 * scale, 7), leafMat);
-    crown.position.set(x, 4.2 * scale, z); crown.castShadow = true; crown.receiveShadow = true;
-    mapGroup.add(trunk, crown);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b442a, roughness: 0.88, transparent: true, opacity: 1 });
+    const rootMat = new THREE.MeshStandardMaterial({ color: 0x54351f, roughness: 0.92, transparent: true, opacity: 1 });
+    const baseCol = new THREE.Color(leafColor);
+    const leafMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.72, transparent: true, opacity: 1 });
+    const leafDarkMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.82), roughness: 0.76, transparent: true, opacity: 1 });
+    const leafLightMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().lerp(new THREE.Color(0xffffff), 0.14), roughness: 0.68, transparent: true, opacity: 1 });
+
+    const root = new THREE.Mesh(new THREE.CylinderGeometry(0.48 * scale, 0.78 * scale, 0.65 * scale, 7), rootMat);
+    root.position.set(x, 0.32 * scale, z); root.castShadow = true; root.receiveShadow = true;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.50 * scale, 2.7 * scale, 7), trunkMat);
+    trunk.position.set(x, 1.45 * scale, z); trunk.castShadow = true; trunk.receiveShadow = true;
+
+    const crown = new THREE.Group();
+    crown.position.set(x, 2.55 * scale, z);
+    const tier1 = new THREE.Mesh(new THREE.ConeGeometry(2.35 * scale, 2.3 * scale, 8), leafDarkMat);
+    tier1.position.y = 0.85 * scale; tier1.castShadow = true; tier1.receiveShadow = true;
+    const tier2 = new THREE.Mesh(new THREE.ConeGeometry(1.85 * scale, 2.2 * scale, 8), leafMat);
+    tier2.position.y = 2.05 * scale; tier2.castShadow = true; tier2.receiveShadow = true;
+    const tier3 = new THREE.Mesh(new THREE.ConeGeometry(1.2 * scale, 1.9 * scale, 8), leafLightMat);
+    tier3.position.y = 3.25 * scale; tier3.castShadow = true; tier3.receiveShadow = true;
+    crown.add(tier1, tier2, tier3);
+
+    mapGroup.add(root, trunk, crown);
     windTrees.push({ crown, phase: (x * 0.37 + z * 0.29) });
-    occluders.push({ cx: x, cz: z, mats: [trunkMat, leafMat], topY: 6.0 * scale, radius: 5.5 });
+    occluders.push({ cx: x, cz: z, mats: [trunkMat, rootMat, leafMat, leafDarkMat, leafLightMat], topY: 6.4 * scale, radius: 5.5 });
     if (collide) wallColliders.push({ minX: x - 0.65 * scale, maxX: x + 0.65 * scale, minZ: z - 0.65 * scale, maxZ: z + 0.65 * scale, minY: 0, topY: 2.2 * scale, blocksLOS: false });
   }
 
@@ -1183,6 +1199,22 @@
     t.bridges.forEach(b => {
       const deck = new THREE.Mesh(new THREE.BoxGeometry(b.w, 0.45, b.d), bridgeMat);
       deck.position.set(b.x, b.h * 0.5, b.z); deck.castShadow = true; deck.receiveShadow = true; mapGroup.add(deck);
+      // Side railings along bridge edges + underside support beam
+      const railY = b.h * 0.5 + 0.62;
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.25 });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.94, 0.32, b.d * 0.86), railMat);
+      beam.position.set(b.x, b.h * 0.5 - 0.36, b.z); mapGroup.add(beam);
+      if (b.w >= b.d) {
+        const rN = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.96, 0.16, 0.18), railMat);
+        rN.position.set(b.x, railY, b.z - b.d * 0.44);
+        const rS = rN.clone(); rS.position.set(b.x, railY, b.z + b.d * 0.44);
+        mapGroup.add(rN, rS);
+      } else {
+        const rW = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, b.d * 0.96), railMat);
+        rW.position.set(b.x - b.w * 0.44, railY, b.z);
+        const rE = rW.clone(); rE.position.set(b.x + b.w * 0.44, railY, b.z);
+        mapGroup.add(rW, rE);
+      }
       // Decorative corner lanterns on each bridge for realm depth & readability
       const bOffsets = [[-b.w * 0.44, -b.d * 0.42], [b.w * 0.44, -b.d * 0.42], [-b.w * 0.44, b.d * 0.42], [b.w * 0.44, b.d * 0.42]];
       bOffsets.forEach(([ox, oz]) => {
@@ -1226,10 +1258,35 @@
 
       const topH = storeys * storeyH;
       const rMat = roofMat.clone();
+      const hTrimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 1 });
+      const hDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25, transparent: true, opacity: 1 });
+      const hWinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.65, roughness: 0.3, transparent: true, opacity: 1 });
+      // Corner pilasters
+      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.38, topH, 0.38), hDarkMat);
+        pil.position.set(x + sx * hw, topH * 0.5, z + sz * hd);
+        mapGroup.add(pil);
+      });
+      // Base trim plinth along exterior sides
+      const fTrimN = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, 0.22), hDarkMat);
+      fTrimN.position.set(x, 0.21, z - hd - 0.12);
+      const fTrimS = fTrimN.clone(); fTrimS.position.set(x, 0.21, z + hd + 0.12);
+      mapGroup.add(fTrimN, fTrimS);
+      // Glowing upper-storey or side windows
+      if (!has("west")) {
+        const wW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 1.65), hWinMat);
+        wW.position.set(x - hw - 0.14, Math.min(topH - 1.2, 2.3), z); mapGroup.add(wW);
+      }
+      if (!has("east")) {
+        const wE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 1.65), hWinMat);
+        wE.position.set(x + hw + 0.14, Math.min(topH - 1.2, 2.3), z); mapGroup.add(wE);
+      }
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
+      const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
+      corniceH.position.set(x, topH + 0.02, z); mapGroup.add(corniceH);
       roof.position.set(x, topH + 0.25, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
-      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
+      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
 
       // Outdoor & multi-storey staircases to reach upper decks and rooftops cleanly
       if (storeys >= 1) addStaircase(x, z + hd * 0.45, 2.8, 0, storeyH, "north", bridgeMat);
@@ -2875,7 +2932,7 @@
       if (d.open && d.openAnim > 0.35) {
         const dir = d.outDir || 1;
         const leafX = d.isHoriz ? d.x + d.width * 0.42 : d.x + d.width * 0.45 * dir;
-        const leafZ = d.isHoriz ? d.z + d.width * 0.45 * dir : d.z + d.width * 0.42;
+        const leafZ = d.isHoriz ? d.z + d.width * 0.45 * dir : d.z - d.width * 0.42;
         const lhw = d.isHoriz ? 0.35 : d.width * 0.42;
         const lhd = d.isHoriz ? d.width * 0.42 : 0.35;
         const minX = leafX - lhw - PLAYER_RADIUS, maxX = leafX + lhw + PLAYER_RADIUS;
