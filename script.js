@@ -12,8 +12,8 @@
       desc: "Single & multi-storey manor wings with stairs, flowing river & tombstones.",
       sky: 0x3a244d, fog: 0x4b2e63, sunColor: 0xff9e44, sunIntensity: 2.9,
       hemiSky: 0xc084fc, hemiGround: 0x2a1836, groundHex: "#493b5c",
-      waterColor: 0x7c3aed, bridgeColor: 0x6b3e26, treeLeaf: 0x581c87, mtnColor: 0x311c47,
-      houseHex: 0x4c3a69, roofHex: 0xea580c, doorHex: 0x7c2d12, lampColor: 0xfb923c,
+      waterColor: 0x7c3aed, bridgeColor: 0x78350f, treeLeaf: 0x1b4d3e, mtnColor: 0x231236,
+      houseHex: 0x4c3a69, roofHex: 0xea580c, doorHex: 0xf59e0b, lampColor: 0xfb923c,
       propStyle: "manor",
       river: { axis: "z", pos: 0, width: 6.2 },
       bridges: [{ x: 0, z: -14, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 0, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 14, w: 9.0, d: 5.4, h: 1.0 }],
@@ -866,8 +866,27 @@
       g.strokeStyle = "rgba(56, 189, 248, 0.25)"; g.lineWidth = 2;
       for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
     } else {
-      g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 1.5;
-      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      // Organic weathered manor ground (no grid lines)
+      for (let i = 0; i < 140; i++) {
+        const rx = (i * 53) % 256;
+        const ry = (i * 97) % 256;
+        const rad = 4 + (i % 9);
+        g.fillStyle = (i % 3 === 0) ? "rgba(30, 18, 45, 0.24)" : ((i % 3 === 1) ? "rgba(120, 83, 140, 0.16)" : "rgba(45, 75, 58, 0.18)");
+        g.beginPath();
+        g.ellipse(rx, ry, rad * 1.4, rad * 0.85, (i % 7) * 0.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.strokeStyle = "rgba(25, 14, 38, 0.28)";
+      g.lineWidth = 1.2;
+      for (let c = 0; c < 18; c++) {
+        const sx = (c * 41) % 256;
+        const sy = (c * 67) % 256;
+        g.beginPath();
+        g.moveTo(sx, sy);
+        g.lineTo(sx + ((c % 5) - 2) * 7, sy + 10);
+        g.lineTo(sx + ((c % 3) - 1) * 11, sy + 18);
+        g.stroke();
+      }
     }
     const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 14); return tex;
   }
@@ -992,13 +1011,23 @@
       trunk.position.set(x, 2.1 * scale, z); trunk.rotation.z = 0.08 * ((x > 0) ? 1 : -1); trunk.castShadow = true;
       const crown = new THREE.Group();
       crown.position.set(x, 3.6 * scale, z);
-      for (let bi = 0; bi < 4; bi++) {
-        const ang = (bi / 4) * Math.PI * 2 + 0.4;
-        const br = new THREE.Mesh(new THREE.ConeGeometry(0.16 * scale, 2.8 * scale, 5), deadMat);
-        br.position.set(Math.cos(ang) * 0.9 * scale, 0.7 * scale, Math.sin(ang) * 0.9 * scale);
-        br.rotation.z = -Math.cos(ang) * 0.95;
-        br.rotation.x = Math.sin(ang) * 0.95;
+      for (let bi = 0; bi < 8; bi++) {
+        const ang = (bi / 8) * Math.PI * 2 + (bi % 2) * 0.25;
+        const isUpper = bi % 2 === 1;
+        const len = (isUpper ? 2.2 : 3.0) * scale;
+        const br = new THREE.Mesh(new THREE.ConeGeometry(0.15 * scale, len, 5), deadMat);
+        const rad = (isUpper ? 0.65 : 1.05) * scale;
+        const by = (isUpper ? 1.55 : 0.65) * scale;
+        br.position.set(Math.cos(ang) * rad, by, Math.sin(ang) * rad);
+        br.rotation.z = -Math.cos(ang) * (isUpper ? 0.72 : 1.02);
+        br.rotation.x = Math.sin(ang) * (isUpper ? 0.72 : 1.02);
         crown.add(br);
+        // Sub-twig fork
+        const twig = new THREE.Mesh(new THREE.ConeGeometry(0.08 * scale, len * 0.55, 4), deadMat);
+        twig.position.set(Math.cos(ang) * (rad + 0.55 * scale), by + 0.55 * scale, Math.sin(ang) * (rad + 0.55 * scale));
+        twig.rotation.z = -Math.cos(ang) * 0.45;
+        twig.rotation.x = Math.sin(ang) * 0.45;
+        crown.add(twig);
       }
       mapGroup.add(root, trunk, crown);
       windTrees.push({ crown, phase: (x * 0.37 + z * 0.29) });
@@ -1077,14 +1106,17 @@
         pBody.castShadow = true;
         const pStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.28, 6), pStemMat);
         pStem.position.y = 0.92;
-        const eyeL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 3), pGlowMat);
-        eyeL.position.set(-0.22, 0.50, 0.54);
+        const eyeL = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.26, 3), pGlowMat);
+        eyeL.position.set(-0.24, 0.54, 0.60);
         eyeL.rotation.x = Math.PI * 0.5;
         const eyeR = eyeL.clone();
-        eyeR.position.x = 0.22;
-        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.08), pGlowMat);
-        mouth.position.set(0, 0.28, 0.56);
-        pGroup.add(pBody, pStem, eyeL, eyeR, mouth);
+        eyeR.position.x = 0.24;
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.14, 3), pGlowMat);
+        nose.position.set(0, 0.41, 0.63);
+        nose.rotation.x = -Math.PI * 0.5;
+        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, 0.12), pGlowMat);
+        mouth.position.set(0, 0.24, 0.61);
+        pGroup.add(pBody, pStem, eyeL, eyeR, nose, mouth);
         mapGroup.add(pGroup);
       } else if (style === "manor" && i % 13 === 0) {
         const tomb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.35), stoneMat);
@@ -1351,11 +1383,13 @@
         wg.add(frame, pane, mullionV, mullionH, sill);
         mapGroup.add(wg);
       };
-      const winY = Math.min(topH - 1.35, 2.45);
-      if (!has("west")) addFramedWindow(x - hw - 0.56, winY, z, Math.PI / 2);
-      if (!has("east")) addFramedWindow(x + hw + 0.56, winY, z, Math.PI / 2);
-      if (!has("north")) addFramedWindow(x, winY, z - hd - 0.56, 0);
-      if (!has("south")) addFramedWindow(x, winY, z + hd + 0.56, 0);
+      for (let st = 0; st < storeys; st++) {
+        const winY = st * storeyH + storeyH * 0.56;
+        addFramedWindow(x - hw - 0.58, winY, z, Math.PI / 2);
+        addFramedWindow(x + hw + 0.58, winY, z, Math.PI / 2);
+        addFramedWindow(x, winY, z - hd - 0.58, 0);
+        addFramedWindow(x, winY, z + hd + 0.58, 0);
+      }
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
       corniceH.position.set(x, topH + 0.02, z); mapGroup.add(corniceH);
@@ -1376,14 +1410,15 @@
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
         leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
         pivot.add(leaf);
-        // Door handle / knob & brass escutcheon attached directly to `leaf` so they move with the door
-        const knobMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.22 });
-        const knobFront = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), knobMat);
-        knobFront.position.set((doorGap - 0.2) * 0.32, -0.15, 0.29);
+        // Door handle / knob & brass escutcheon at the swinging/latch edge (away from hinge)
+        const knobMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.2 });
+        const latchX = -(doorGap - 0.2) * 0.40;
+        const knobFront = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), knobMat);
+        knobFront.position.set(latchX, -0.12, 0.34);
         const knobBack = knobFront.clone();
-        knobBack.position.z = -0.29;
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.50), knobMat);
-        plate.position.set((doorGap - 0.2) * 0.32, -0.15, 0);
+        knobBack.position.z = -0.34;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.62), knobMat);
+        plate.position.set(latchX, -0.12, 0);
         leaf.add(knobFront, knobBack, plate);
         mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
