@@ -1034,7 +1034,7 @@
   let stairOccludeMats = [];
   let windTrees = [];
   let grassTufts = [];
-  let dreamButterflies = []; manorBats = [];
+  let dreamButterflies = [];
   let manorBats = [];
   let windMotes = null;
   let sunShafts = [];
@@ -1259,7 +1259,7 @@
     const t = THEMES[themeId] || THEMES[1];
     scene.remove(mapGroup); mapGroup = new THREE.Group(); scene.add(mapGroup);
     wallColliders = []; occluders = []; stairRamps = []; roofPlatforms = []; houseZones = []; doors = [];
-    windTrees = []; grassTufts = []; dreamButterflies = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = []; interactives = []; hidingProps = []; windMotes = null;
+    windTrees = []; grassTufts = []; dreamButterflies = []; manorBats = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = []; interactives = []; hidingProps = []; windMotes = null;
     riverZone = { axis: t.river.axis, pos: t.river.pos, halfW: t.river.width * 0.5 };
 
     scene.background = new THREE.Color(t.sky);
