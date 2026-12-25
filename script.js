@@ -1135,15 +1135,33 @@
     const baseCol = new THREE.Color(color);
     const mTexCanvas = document.createElement("canvas"); mTexCanvas.width = 256; mTexCanvas.height = 256;
     const mg = mTexCanvas.getContext("2d");
-    mg.fillStyle = "#ffffff"; mg.fillRect(0, 0, 256, 256);
-    for (let sy = 0; sy < 256; sy += 14) {
-      mg.fillStyle = (sy % 28 === 0) ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.12)";
+    mg.fillStyle = "#d8dee9"; mg.fillRect(0, 0, 256, 256);
+    const mRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    // Angular rock facets & fissures
+    for (let f = 0; f < 160; f++) {
+      const fx = mRand(f * 3.7) * 256;
+      const fy = mRand(f * 7.1) * 256;
+      const fw = 10 + mRand(f * 11.3) * 28;
+      const fh = 8 + mRand(f * 13.9) * 24;
+      const shade = mRand(f * 17.7);
+      mg.fillStyle = shade < 0.35 ? "rgba(15,23,42,0.34)" : (shade < 0.7 ? "rgba(71,85,105,0.22)" : "rgba(255,255,255,0.24)");
       mg.beginPath();
-      for (let sx = 0; sx <= 256; sx += 16) {
-        const yOff = sy + Math.sin(sx * 0.05 + sy * 0.1) * 4;
-        if (sx === 0) mg.moveTo(sx, yOff); else mg.lineTo(sx, yOff);
-      }
-      mg.lineTo(256, sy + 12); mg.lineTo(0, sy + 12); mg.closePath(); mg.fill();
+      mg.moveTo(fx, fy);
+      mg.lineTo(fx + fw, fy + (mRand(f * 2.1) - 0.5) * 14);
+      mg.lineTo(fx + fw * 0.65, fy + fh);
+      mg.lineTo(fx - fw * 0.25, fy + fh * 0.75);
+      mg.closePath();
+      mg.fill();
+    }
+    mg.strokeStyle = "rgba(15,23,42,0.35)";
+    mg.lineWidth = 1.4;
+    for (let r = 0; r < 45; r++) {
+      const rx = mRand(r * 19.3 + 40) * 256;
+      const ry = mRand(r * 23.7 + 80) * 256;
+      mg.beginPath();
+      mg.moveTo(rx, ry);
+      mg.lineTo(rx + (mRand(r * 5.1) - 0.5) * 48, ry + 18 + mRand(r * 9.3) * 45);
+      mg.stroke();
     }
     const mTex = new THREE.CanvasTexture(mTexCanvas);
     mTex.wrapS = mTex.wrapT = THREE.RepeatWrapping; mTex.repeat.set(2, 2);
@@ -1254,6 +1272,33 @@
         tCrossH.position.set(0, 1.00, 0.02);
         tGroup.add(tBase, tSlab, tArch, tCrossV, tCrossH);
         mapGroup.add(tGroup);
+      } else if (style === "neon" && i % 14 === 0) {
+        // Futuristic holo-pad / neon data plinth (randomized per match)
+        const padGroup = new THREE.Group();
+        padGroup.position.set(gx, 0.04, gz);
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.82, roughness: 0.3 });
+        const glowMat = new THREE.MeshBasicMaterial({ color: i % 28 === 0 ? 0x22d3ee : 0x38bdf8 });
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.14, 6), baseMat);
+        base.position.y = 0.07;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.05, 6, 18), glowMat);
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.16;
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), glowMat);
+        beacon.position.y = 0.62 + (i % 3) * 0.12;
+        padGroup.add(base, ring, beacon);
+        mapGroup.add(padGroup);
+      } else if (style === "dream" && i % 14 === 0) {
+        // Fairy-tale mushroom toadstool cluster (randomized per match)
+        const mGroup = new THREE.Group();
+        mGroup.position.set(gx, 0, gz);
+        const stalkMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.8 });
+        const capColors = [0xf472b6, 0xc084fc, 0xfb7185, 0x38bdf8];
+        const capMat = new THREE.MeshStandardMaterial({ color: capColors[i % capColors.length], roughness: 0.5 });
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.58, 7), stalkMat);
+        stalk.position.y = 0.29; stalk.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+        cap.position.y = 0.52; cap.castShadow = true;
+        mGroup.add(stalk, cap);
+        mapGroup.add(mGroup);
       } else if (style === "dream" && i % 9 === 0) {
         // Multi-petal fairy-tale flower cluster
         const flColors = [0xf472b6, 0xfde047, 0xc084fc, 0x38bdf8, 0xfb7185];
@@ -1350,6 +1395,12 @@
 
     // Smooth flowing river (no distracting rectangular wave boxes)
     riverTex = makeRiverTexture(t.waterColor);
+    const isHorizRiver = t.river.axis === "x";
+    if (isHorizRiver) {
+      riverTex.center.set(0.5, 0.5);
+      riverTex.rotation = Math.PI / 2;
+      riverTex.repeat.set(3.5, 1);
+    }
     const waterMat = new THREE.MeshStandardMaterial({ map: riverTex, color: t.waterColor, roughness: 0.16, metalness: 0.45, transparent: true, opacity: 0.92 });
     const wGeo = t.river.axis === "z" ? new THREE.BoxGeometry(t.river.width, 0.3, WORLD.halfD * 2 + 12) : new THREE.BoxGeometry(WORLD.halfW * 2 + 12, 0.3, t.river.width);
     riverMesh = new THREE.Mesh(wGeo, waterMat);
@@ -3131,8 +3182,13 @@
   function updateEnvironmentAnimations(dt) {
     const t = state.time;
     if (riverTex) {
-      riverTex.offset.y -= dt * 0.16;
-      riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
+      if (riverZone && riverZone.axis === "x") {
+        riverTex.offset.x -= dt * 0.16;
+        riverTex.offset.y = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
+      } else {
+        riverTex.offset.y -= dt * 0.16;
+        riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
+      }
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     
