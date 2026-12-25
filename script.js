@@ -860,6 +860,32 @@
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
     const g = c.getContext("2d"); g.fillStyle = hex; g.fillRect(0, 0, 256, 256);
     
+    
+    if (style === "neon") {
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+      for (let di = 0; di < 10; di++) {
+        const dx = (Math.random() - 0.5) * 52;
+        const dz = (Math.random() - 0.5) * 42;
+        const dy = 3.8 + Math.random() * 4.2;
+        const dr = new THREE.Group();
+        dr.position.set(dx, dy, dz);
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glowMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.06, 6, 18), hullMat);
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.22), hullMat);
+        wingL.position.set(-0.72, 0, 0);
+        const wingR = wingL.clone();
+        wingR.position.set(0.72, 0, 0);
+        const tipL = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 6), glowMat);
+        tipL.position.set(-1.05, 0, 0);
+        const tipR = tipL.clone();
+        tipR.position.set(1.05, 0, 0);
+        dr.add(core, ring, wingL, wingR, tipL, tipR);
+        mapGroup.add(dr);
+        neonDrones.push({ group: dr, ring, bx: dx, bz: dz, by: dy, phase: di * 1.35, radius: 3.2 + (di % 4) * 1.6 });
+      }
+    }
+
     if (style === "manor") {
       const batMat = new THREE.MeshBasicMaterial({ color: 0x1a1026, side: THREE.DoubleSide });
       const bBodyGeo = new THREE.SphereGeometry(0.14, 6, 6);
@@ -1035,7 +1061,8 @@
   let windTrees = [];
   let grassTufts = [];
   let dreamButterflies = [];
-  let manorBats = [];
+  let manorBats = []; neonDrones = [];
+  let neonDrones = [];
   let windMotes = null;
   let sunShafts = [];
   let accentRings = [];
@@ -1055,7 +1082,7 @@
         const ang = (bi / 8) * Math.PI * 2 + (bi % 2) * 0.25;
         const isUpper = bi % 2 === 1;
         const len = (isUpper ? 2.2 : 3.0) * scale;
-        const br = new THREE.Mesh(new THREE.ConeGeometry(0.15 * scale, len, 5), deadMat);
+        const br = new THREE.Mesh(new THREE.ConeGeometry(0.15 * scale, len, 5), deadMat); br.castShadow = true;
         const rad = (isUpper ? 0.65 : 1.05) * scale;
         const by = (isUpper ? 1.55 : 0.65) * scale;
         br.position.set(Math.cos(ang) * rad, by, Math.sin(ang) * rad);
@@ -1063,7 +1090,7 @@
         br.rotation.x = Math.sin(ang) * (isUpper ? 0.72 : 1.02);
         crown.add(br);
         // Sub-twig fork
-        const twig = new THREE.Mesh(new THREE.ConeGeometry(0.08 * scale, len * 0.55, 4), deadMat);
+        const twig = new THREE.Mesh(new THREE.ConeGeometry(0.08 * scale, len * 0.55, 4), deadMat); twig.castShadow = true;
         twig.position.set(Math.cos(ang) * (rad + 0.55 * scale), by + 0.55 * scale, Math.sin(ang) * (rad + 0.55 * scale));
         twig.rotation.z = -Math.cos(ang) * 0.45;
         twig.rotation.x = Math.sin(ang) * 0.45;
@@ -1103,11 +1130,45 @@
     if (collide) wallColliders.push({ minX: x - 0.65 * scale, maxX: x + 0.65 * scale, minZ: z - 0.65 * scale, maxZ: z + 0.65 * scale, minY: 0, topY: 2.2 * scale, blocksLOS: false });
   }
 
-  function addMountain(x, z, r, h, color) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
-    m.position.set(x, h * 0.5 - 0.5, z); m.receiveShadow = true; mapGroup.add(m);
-  }
+  function addMountain(x, z, radius, height, color) {
+    const baseCol = new THREE.Color(color);
+    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.92, flatShading: true });
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.76), roughness: 0.95, flatShading: true });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, flatShading: true });
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
 
+    // Main craggy peak
+    const peakGeo = new THREE.ConeGeometry(radius, height, 7, 3);
+    const pos = peakGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i);
+      const seed = Math.sin(i * 12.9898 + x * 78.233 + z * 37.719) * 43758.5453;
+      const rnd = seed - Math.floor(seed);
+      if (py < height * 0.42) {
+        pos.setX(i, pos.getX(i) * (0.82 + rnd * 0.36));
+        pos.setZ(i, pos.getZ(i) * (0.82 + rnd * 0.36));
+      }
+    }
+    peakGeo.computeVertexNormals();
+    const peak = new THREE.Mesh(peakGeo, mainMat);
+    peak.position.y = height * 0.5;
+    peak.castShadow = true; peak.receiveShadow = true;
+    grp.add(peak);
+
+    // Secondary shoulder ridge
+    const shoulder = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.72, height * 0.62, 6, 2), ridgeMat);
+    shoulder.position.set(radius * 0.48, height * 0.31, radius * 0.18);
+    shoulder.castShadow = true; shoulder.receiveShadow = true;
+    grp.add(shoulder);
+
+    // Subtle snow/frost cap on dream & neon realms, or ash highlight on manor
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.30, height * 0.28, 7), snowMat);
+    cap.position.y = height * 0.87;
+    if (typeof currentThemeId === "undefined" || currentThemeId !== 1) grp.add(cap);
+
+    mapGroup.add(grp);
+  }
   function addGroundProps(style, river) {
     const grassMat = new THREE.MeshStandardMaterial({
       color: style === "dream" ? 0x5eead4 : (style === "neon" ? 0x2dd4bf : 0x52795a),
@@ -1290,8 +1351,7 @@
       const offset = ((i / 10) - 0.5) * (isVertRiver ? WORLD.halfD * 2 : WORLD.halfW * 2);
       const lane = (((i * 7) % 5) - 2) * (t.river.width * 0.13);
       band.position.set(isVertRiver ? t.river.pos + lane : offset, 0.19, isVertRiver ? offset : t.river.pos + lane);
-      mapGroup.add(band);
-      riverFlowBands.push({ mesh: band, lane, phase: i * 0.85, isVert: isVertRiver });
+      band.visible = false;
     }
 
     // Per-realm ambient particles (ash/snow, blossom petals, neon data motes)
@@ -1524,27 +1584,27 @@
         spire.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 1.35, tw.z + sz * (tw.d * 0.42));
         mapGroup.add(spire);
       } else if (t.propStyle === "neon") {
-        // Tesla Tower coil design: copper-steel pylon, stacked insulator rings & glowing top toroid
-        if (sx === -1 && sz === -1) {
-          const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
-          const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.3, roughness: 0.22, metalness: 0.6 });
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 3.2, 10), baseMat);
-          pole.position.set(tw.x, tw.h + 1.6, tw.z);
-          mapGroup.add(pole);
-          for (let ri = 0; ri < 4; ri++) {
-            const rad = 1.05 - ri * 0.14;
-            const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.09, 8, 22), ri % 2 === 0 ? ringMat : baseMat);
-            ring.rotation.x = Math.PI / 2;
-            ring.position.set(tw.x, tw.h + 0.75 + ri * 0.58, tw.z);
-            mapGroup.add(ring);
-          }
-          const topTorus = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.18, 10, 24), ringMat);
-          topTorus.rotation.x = Math.PI / 2;
-          topTorus.position.set(tw.x, tw.h + 3.25, tw.z);
-          const spark = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-          spark.position.set(tw.x, tw.h + 3.25, tw.z);
-          mapGroup.add(topTorus, spark);
+        // 4 Tesla poles at tower corners with stacked insulator rings & glowing spark tips
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.35, roughness: 0.22, metalness: 0.6 });
+        const px = tw.x + sx * (tw.w * 0.40);
+        const pz = tw.z + sz * (tw.d * 0.40);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 2.7, 8), baseMat);
+        pole.position.set(px, tw.h + 1.35, pz);
+        mapGroup.add(pole);
+        for (let ri = 0; ri < 3; ri++) {
+          const rad = 0.56 - ri * 0.10;
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.06, 6, 16), ri % 2 === 0 ? ringMat : baseMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.set(px, tw.h + 0.72 + ri * 0.58, pz);
+          mapGroup.add(ring);
         }
+        const topTorus = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.11, 8, 18), ringMat);
+        topTorus.rotation.x = Math.PI / 2;
+        topTorus.position.set(px, tw.h + 2.72, pz);
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        spark.position.set(px, tw.h + 2.72, pz);
+        mapGroup.add(topTorus, spark);
       }
       });
       // Glowing arched windows on front/back/sides
@@ -3026,11 +3086,23 @@
   function updateEnvironmentAnimations(dt) {
     const t = state.time;
     if (riverTex) {
-      riverTex.offset.y -= dt * 0.48;
+      riverTex.offset.y -= dt * 0.16;
       riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     
+    
+    if (neonDrones && neonDrones.length) {
+      for (const dr of neonDrones) {
+        const tt = t * 1.2 + dr.phase;
+        const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
+        const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
+        const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
+        dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
+        if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
+        dr.ring.rotation.z += dt * 3.2;
+      }
+    }
     if (manorBats && manorBats.length) {
       for (const bt of manorBats) {
         const tt = t * 1.9 + bt.phase;
@@ -4290,7 +4362,7 @@
         }
         // Flowing river texture + bands
         if (riverTex) {
-          riverTex.offset.y -= dt * 0.48;
+          riverTex.offset.y -= dt * 0.16;
           riverTex.offset.x = Math.sin(state.time * 0.6) * 0.055 + Math.cos(state.time * 1.15) * 0.022;
         }
         if (riverMesh) {
@@ -4354,6 +4426,31 @@
           bf.wR.rotation.y = -flap;
         }
       }
+        
+        if (manorBats && manorBats.length) {
+          for (const bt of manorBats) {
+            const tt = state.time * 1.9 + bt.phase;
+            const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
+            const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
+            const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
+            bt.group.position.set(nx, bt.by + Math.sin(tt * 1.6) * 0.65, nz);
+            if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
+            const flap = Math.sin(state.time * 20 + bt.phase) * 0.9;
+            bt.wL.rotation.z = -flap;
+            bt.wR.rotation.z = flap;
+          }
+        }
+        if (neonDrones && neonDrones.length) {
+          for (const dr of neonDrones) {
+            const tt = state.time * 1.2 + dr.phase;
+            const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
+            const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
+            const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
+            dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
+            if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
+            dr.ring.rotation.z += dt * 3.2;
+          }
+        }
         if (windMotes) {
           windMotes.rotation.y += dt * 0.08;
           windMotes.position.y = Math.sin(state.time * 0.8) * 0.9;
