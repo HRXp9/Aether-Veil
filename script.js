@@ -1165,11 +1165,23 @@
     flankB.castShadow = true; flankB.receiveShadow = true;
     grp.add(flankB);
 
-    // Clean crisp snow/frost crown on Dream & Future realms
+    // Small foothill boulder collar around the base for natural grounding
+    const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(radius * 0.28, 0), darkMat);
+    b1.scale.set(1.2, 0.68, 1.0); b1.position.set(radius * 0.68, height * 0.07, -radius * 0.45);
+    const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(radius * 0.22, 0), lightMat);
+    b2.scale.set(1.1, 0.6, 1.15); b2.position.set(-radius * 0.62, height * 0.06, radius * 0.50);
+    grp.add(b1, b2);
+
+    // Clean crisp snow/frost crown on Dream & Future realms (aligned snugly to main peak)
     if (typeof currentThemeId === "undefined" || currentThemeId !== 1) {
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.31, height * 0.31, 6), capMat);
-      cap.position.y = height * 0.86;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.28, height * 0.28, 6), capMat);
+      cap.position.y = height * 0.875;
       grp.add(cap);
+    } else {
+      // Subtle smoky-slate highlight ridge on Scary realm (well contrasted against dark gnarled trees)
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.25, height * 0.24, 6), new THREE.MeshStandardMaterial({ color: 0x7c6f96, roughness: 0.88, flatShading: true }));
+      crest.position.y = height * 0.88;
+      grp.add(crest);
     }
 
     mapGroup.add(grp);
@@ -1244,6 +1256,23 @@
         tCrossH.position.set(0, 1.00, 0.02);
         tGroup.add(tBase, tSlab, tArch, tCrossV, tCrossH);
         mapGroup.add(tGroup);
+      } else if (style === "neon" && i % 19 === 0) {
+        // Secondary futuristic ground prop: low-profile cyber bollard lamp
+        const bGroup = new THREE.Group();
+        bGroup.position.set(gx, 0, gz);
+        bGroup.rotation.y = randDeco() * Math.PI * 2;
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.82, roughness: 0.28 });
+        const glowStripMat = new THREE.MeshBasicMaterial({ color: i % 38 === 0 ? 0xa78bfa : 0x22d3ee });
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.14, 6), bodyMat);
+        foot.position.y = 0.07;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.96, 0.22), bodyMat);
+        post.position.y = 0.54; post.castShadow = true;
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.14, 0.26), glowStripMat);
+        visor.position.y = 0.86;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.30), bodyMat);
+        cap.position.y = 1.04; cap.rotation.x = 0.18;
+        bGroup.add(foot, post, visor, cap);
+        mapGroup.add(bGroup);
       } else if (style === "neon" && i % 14 === 0) {
         // Futuristic crystalline energy cluster & angled metallic fin
         const tGroup = new THREE.Group();
@@ -1587,10 +1616,10 @@
         if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
         if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
-      const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
-      corniceH.position.set(x, topH + 0.02, z); mapGroup.add(corniceH);
-      roof.position.set(x, topH + 0.25, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
+      const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
+      corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
+      roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
       occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
 
