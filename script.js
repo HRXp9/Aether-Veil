@@ -12,7 +12,7 @@
       desc: "Single & multi-storey manor wings with stairs, flowing river & tombstones.",
       sky: 0x3a244d, fog: 0x4b2e63, sunColor: 0xff9e44, sunIntensity: 2.9,
       hemiSky: 0xc084fc, hemiGround: 0x2a1836, groundHex: "#493b5c",
-      waterColor: 0x7c3aed, bridgeColor: 0x78350f, treeLeaf: 0x1b4d3e, mtnColor: 0x231236,
+      waterColor: 0x7c3aed, bridgeColor: 0x78350f, treeLeaf: 0x1b4d3e, mtnColor: 0x5b4a78,
       houseHex: 0x4c3a69, roofHex: 0xea580c, doorHex: 0xf59e0b, lampColor: 0xfb923c,
       propStyle: "manor",
       river: { axis: "z", pos: 0, width: 6.2 },
@@ -866,26 +866,31 @@
       g.strokeStyle = "rgba(56, 189, 248, 0.25)"; g.lineWidth = 2;
       for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
     } else {
-      // Organic weathered manor ground (no grid lines)
-      for (let i = 0; i < 140; i++) {
-        const rx = (i * 53) % 256;
-        const ry = (i * 97) % 256;
-        const rad = 4 + (i % 9);
-        g.fillStyle = (i % 3 === 0) ? "rgba(30, 18, 45, 0.24)" : ((i % 3 === 1) ? "rgba(120, 83, 140, 0.16)" : "rgba(45, 75, 58, 0.18)");
+      // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
+      c.width = 512; c.height = 512;
+      g.fillStyle = hex; g.fillRect(0, 0, 512, 512);
+      const rand = (seed) => { const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      for (let i = 0; i < 240; i++) {
+        const rx = rand(i * 3.1) * 512;
+        const ry = rand(i * 5.7) * 512;
+        const radX = 10 + rand(i * 2.3) * 34;
+        const radY = 8 + rand(i * 4.9) * 26;
+        const ang = rand(i * 7.3) * Math.PI;
+        const pick = i % 4;
+        g.fillStyle = pick === 0 ? "rgba(32, 22, 46, 0.22)" : (pick === 1 ? "rgba(92, 68, 108, 0.14)" : (pick === 2 ? "rgba(38, 66, 52, 0.20)" : "rgba(58, 42, 34, 0.18)"));
         g.beginPath();
-        g.ellipse(rx, ry, rad * 1.4, rad * 0.85, (i % 7) * 0.4, 0, Math.PI * 2);
+        g.ellipse(rx, ry, radX, radY, ang, 0, Math.PI * 2);
         g.fill();
       }
-      g.strokeStyle = "rgba(25, 14, 38, 0.28)";
-      g.lineWidth = 1.2;
-      for (let c = 0; c < 18; c++) {
-        const sx = (c * 41) % 256;
-        const sy = (c * 67) % 256;
+      // Subtle scattered pebbles & fallen autumn leaves
+      for (let p = 0; p < 160; p++) {
+        const px = rand(p * 11.3 + 50) * 512;
+        const py = rand(p * 13.7 + 90) * 512;
+        const pr = 1.5 + rand(p * 17.1) * 3.8;
+        g.fillStyle = p % 5 === 0 ? "rgba(180, 92, 38, 0.32)" : "rgba(130, 122, 142, 0.26)";
         g.beginPath();
-        g.moveTo(sx, sy);
-        g.lineTo(sx + ((c % 5) - 2) * 7, sy + 10);
-        g.lineTo(sx + ((c % 3) - 1) * 11, sy + 18);
-        g.stroke();
+        g.ellipse(px, py, pr * 1.3, pr * 0.85, rand(p * 19.9) * Math.PI, 0, Math.PI * 2);
+        g.fill();
       }
     }
     const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 14); return tex;
@@ -1385,10 +1390,10 @@
       };
       for (let st = 0; st < storeys; st++) {
         const winY = st * storeyH + storeyH * 0.56;
-        addFramedWindow(x - hw - 0.58, winY, z, Math.PI / 2);
-        addFramedWindow(x + hw + 0.58, winY, z, Math.PI / 2);
-        addFramedWindow(x, winY, z - hd - 0.58, 0);
-        addFramedWindow(x, winY, z + hd + 0.58, 0);
+        if (st > 0 || !has("west")) addFramedWindow(x - hw - 0.58, winY, z, Math.PI / 2);
+        if (st > 0 || !has("east")) addFramedWindow(x + hw + 0.58, winY, z, Math.PI / 2);
+        if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
+        if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
@@ -1468,12 +1473,18 @@
         spire.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 1.35, tw.z + sz * (tw.d * 0.42));
         mapGroup.add(spire);
       } else if (t.propStyle === "neon") {
-        // Futuristic neon holo-halo around tower top
-        const haloMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 });
-        const halo = new THREE.Mesh(new THREE.TorusGeometry(Math.max(tw.w, tw.d) * 0.62, 0.11, 8, 28), haloMat);
-        halo.rotation.x = Math.PI / 2;
-        halo.position.set(tw.x, tw.h + 0.95, tw.z);
-        mapGroup.add(halo);
+        // Sleek sci-fi crown: stepped metallic deck, glowing core crystal & slim corner signal antenna
+        const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.75 });
+        const coreMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.4, roughness: 0.2 });
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(tw.w * 0.72, 0.38, tw.d * 0.72), capMat);
+        cap.position.set(tw.x, tw.h + 0.32, tw.z);
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), coreMat);
+        core.position.set(tw.x, tw.h + 1.05, tw.z);
+        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.55, 6), capMat);
+        ant.position.set(tw.x + sx * (tw.w * 0.38), tw.h + 1.15, tw.z + sz * (tw.d * 0.38));
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), coreMat);
+        tip.position.set(tw.x + sx * (tw.w * 0.38), tw.h + 1.96, tw.z + sz * (tw.d * 0.38));
+        mapGroup.add(cap, core, ant, tip);
       }
       });
       // Glowing arched windows on front/back/sides
@@ -1501,12 +1512,28 @@
         const bz = ((bi * 43) % 42) - 21;
         const bf = new THREE.Group();
         bf.position.set(bx, 1.8 + (bi % 4) * 0.6, bz);
-        const wMat = new THREE.MeshBasicMaterial({ color: bfColors[bi % bfColors.length], side: THREE.DoubleSide });
-        const wL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), wMat);
-        wL.position.x = -0.21;
-        const wR = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), wMat);
-        wR.position.x = 0.21;
-        bf.add(wL, wR);
+        const col = bfColors[bi % bfColors.length];
+        const wMat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
+        const bodyMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.03, 0.26, 4, 6) : new THREE.CylinderGeometry(0.03, 0.025, 0.30, 6), bodyMat);
+        body.rotation.x = Math.PI / 2;
+        const wShape = new THREE.Shape();
+        wShape.moveTo(0, 0.04);
+        wShape.quadraticCurveTo(0.28, 0.28, 0.38, 0.08);
+        wShape.quadraticCurveTo(0.32, -0.06, 0.14, -0.04);
+        wShape.quadraticCurveTo(0.26, -0.18, 0.16, -0.26);
+        wShape.quadraticCurveTo(0.04, -0.22, 0, -0.06);
+        const wGeo = new THREE.ShapeGeometry(wShape);
+        const wL = new THREE.Group();
+        const wLMesh = new THREE.Mesh(wGeo, wMat);
+        wLMesh.rotation.x = -Math.PI / 2;
+        wLMesh.scale.x = -1;
+        wL.add(wLMesh);
+        const wR = new THREE.Group();
+        const wRMesh = new THREE.Mesh(wGeo, wMat);
+        wRMesh.rotation.x = -Math.PI / 2;
+        wR.add(wRMesh);
+        bf.add(body, wL, wR);
         mapGroup.add(bf);
         dreamButterflies.push({ group: bf, wL, wR, bx, bz, by: bf.position.y, phase: bi * 0.9, radius: 1.8 + (bi % 3) * 1.1 });
       }
@@ -2927,6 +2954,19 @@
       riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
+    if (dreamButterflies && dreamButterflies.length) {
+      for (const bf of dreamButterflies) {
+        const tt = t * 1.4 + bf.phase;
+        const nx = bf.bx + Math.sin(tt * 0.7) * bf.radius;
+        const nz = bf.bz + Math.cos(tt * 0.5) * bf.radius;
+        const dx = nx - bf.group.position.x, dz = nz - bf.group.position.z;
+        bf.group.position.set(nx, bf.by + Math.sin(tt * 1.8) * 0.45, nz);
+        if (Math.hypot(dx, dz) > 0.001) bf.group.rotation.y = Math.atan2(dx, dz);
+        const flap = Math.sin(t * 16 + bf.phase) * 0.85;
+        bf.wL.rotation.z = -flap;
+        bf.wR.rotation.z = flap;
+      }
+    }
     for (const b of riverFlowBands) {
       const span = (b.isVert ? WORLD.halfD : WORLD.halfW) * 2 + 10;
       const speed = 4.2;
