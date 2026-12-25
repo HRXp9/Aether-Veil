@@ -1130,64 +1130,47 @@
 
   function addMountain(x, z, radius, height, color) {
     const baseCol = new THREE.Color(color);
-    const mTexCanvas = document.createElement("canvas"); mTexCanvas.width = 256; mTexCanvas.height = 256;
-    const mg = mTexCanvas.getContext("2d");
-    const mGrad = mg.createLinearGradient(0, 0, 0, 256);
-    mGrad.addColorStop(0.0, "#f1f5f9");
-    mGrad.addColorStop(0.35, "#cbd5e1");
-    mGrad.addColorStop(0.75, "#94a3b8");
-    mGrad.addColorStop(1.0, "#64748b");
-    mg.fillStyle = mGrad;
-    mg.fillRect(0, 0, 256, 256);
-    // Soft gradual atmospheric rock bands
-    const mRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-    for (let f = 0; f < 28; f++) {
-      const fx = mRand(f * 3.7) * 256;
-      const fy = mRand(f * 7.1) * 256;
-      const rad = 22 + mRand(f * 11.3) * 44;
-      const rg = mg.createRadialGradient(fx, fy, 2, fx, fy, rad);
-      const dark = f % 2 === 0;
-      rg.addColorStop(0, dark ? "rgba(30,41,59,0.14)" : "rgba(255,255,255,0.16)");
-      rg.addColorStop(1, "rgba(0,0,0,0)");
-      mg.fillStyle = rg;
-      mg.beginPath(); mg.arc(fx, fy, rad, 0, Math.PI * 2); mg.fill();
-    }
-    const mTex = new THREE.CanvasTexture(mTexCanvas);
-    mTex.wrapS = mTex.wrapT = THREE.RepeatWrapping; mTex.repeat.set(2, 2);
-    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, map: mTex, roughness: 0.88, flatShading: false });
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.80), map: mTex, roughness: 0.90, flatShading: false });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, flatShading: true });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.86, flatShading: true });
+    const darkMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.72), roughness: 0.90, flatShading: true });
+    const lightMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().lerp(new THREE.Color(0xffffff), 0.16), roughness: 0.82, flatShading: true });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, flatShading: true });
+
     const grp = new THREE.Group();
     grp.position.set(x, 0, z);
+    const rotY = ((x * 0.7 + z * 0.5) % (Math.PI * 2));
+    grp.rotation.y = rotY;
 
-    // Main craggy peak
-    const peakGeo = new THREE.ConeGeometry(radius, height, 7, 3);
-    const pos = peakGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const py = pos.getY(i);
-      const seed = Math.sin(i * 12.9898 + x * 78.233 + z * 37.719) * 43758.5453;
-      const rnd = seed - Math.floor(seed);
-      if (py < height * 0.42) {
-        pos.setX(i, pos.getX(i) * (0.82 + rnd * 0.36));
-        pos.setZ(i, pos.getZ(i) * (0.82 + rnd * 0.36));
-      }
-    }
-    peakGeo.computeVertexNormals();
-    const peak = new THREE.Mesh(peakGeo, mainMat);
-    peak.position.y = height * 0.5;
+    // Stepped broad rocky base
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.78, radius * 1.18, height * 0.28, 6), darkMat);
+    base.position.y = height * 0.14;
+    base.castShadow = true; base.receiveShadow = true;
+    grp.add(base);
+
+    // Primary sharp spire peak
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.82, height * 0.86, 6), bodyMat);
+    peak.position.y = height * 0.58;
     peak.castShadow = true; peak.receiveShadow = true;
     grp.add(peak);
 
-    // Secondary shoulder ridge
-    const shoulder = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.72, height * 0.62, 6, 2), ridgeMat);
-    shoulder.position.set(radius * 0.48, height * 0.31, radius * 0.18);
-    shoulder.castShadow = true; shoulder.receiveShadow = true;
-    grp.add(shoulder);
+    // Two flanking shoulder peaks for a natural silhouette
+    const flankA = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.56, height * 0.62, 5), lightMat);
+    flankA.position.set(radius * 0.52, height * 0.34, radius * 0.20);
+    flankA.rotation.z = -0.10;
+    flankA.castShadow = true; flankA.receiveShadow = true;
+    grp.add(flankA);
 
-    // Subtle snow/frost cap on dream & neon realms, or ash highlight on manor
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.30, height * 0.28, 7), snowMat);
-    cap.position.y = height * 0.87;
-    if (typeof currentThemeId === "undefined" || currentThemeId !== 1) grp.add(cap);
+    const flankB = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.48, height * 0.52, 5), darkMat);
+    flankB.position.set(-radius * 0.46, height * 0.28, -radius * 0.24);
+    flankB.rotation.z = 0.08;
+    flankB.castShadow = true; flankB.receiveShadow = true;
+    grp.add(flankB);
+
+    // Clean crisp snow/frost crown on Dream & Future realms
+    if (typeof currentThemeId === "undefined" || currentThemeId !== 1) {
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.31, height * 0.31, 6), capMat);
+      cap.position.y = height * 0.86;
+      grp.add(cap);
+    }
 
     mapGroup.add(grp);
   }
@@ -1262,20 +1245,25 @@
         tGroup.add(tBase, tSlab, tArch, tCrossV, tCrossH);
         mapGroup.add(tGroup);
       } else if (style === "neon" && i % 14 === 0) {
-        // Non-interactable futuristic tech prop: compact brushed-steel server crate & cooling vent
+        // Futuristic crystalline energy cluster & angled metallic fin
         const tGroup = new THREE.Group();
         tGroup.position.set(gx, 0, gz);
-        tGroup.rotation.y = (randDeco() * Math.PI);
-        const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.38 });
-        const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32 });
-        const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.72), metalMat);
-        crate.position.y = 0.28; crate.castShadow = true; crate.receiveShadow = true;
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.78), trimMat);
-        cap.position.y = 0.58;
-        const led = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.06), ledMat);
-        led.position.set(0, 0.38, 0.37);
-        tGroup.add(crate, cap, led);
+        tGroup.rotation.y = randDeco() * Math.PI * 2;
+        const finMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.25 });
+        const cryMatA = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.4 });
+        const cryMatB = new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4f46e5, emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.4 });
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.24, 5), finMat);
+        plinth.position.y = 0.12; plinth.castShadow = true;
+        const shard1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), cryMatA);
+        shard1.scale.set(0.75, 2.2, 0.75);
+        shard1.position.set(0, 0.82, 0); shard1.rotation.z = 0.12; shard1.castShadow = true;
+        const shard2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), cryMatB);
+        shard2.scale.set(0.7, 1.85, 0.7);
+        shard2.position.set(0.28, 0.56, 0.14); shard2.rotation.z = -0.35; shard2.castShadow = true;
+        const shard3 = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), cryMatA);
+        shard3.scale.set(0.65, 1.5, 0.65);
+        shard3.position.set(-0.24, 0.48, -0.16); shard3.rotation.x = -0.32; shard3.castShadow = true;
+        tGroup.add(plinth, shard1, shard2, shard3);
         mapGroup.add(tGroup);
       } else if (style === "dream" && i % 14 === 0) {
         // Fairy-tale mushroom toadstool cluster (randomized per match)
@@ -1394,14 +1382,12 @@
     // Smooth flowing river (no distracting rectangular wave boxes)
     riverTex = makeRiverTexture(t.waterColor);
     const isHorizRiver = t.river.axis === "x";
-    if (isHorizRiver) {
-      riverTex.center.set(0.5, 0.5);
-      riverTex.rotation = Math.PI / 2;
-      riverTex.repeat.set(3.5, 1);
-    }
     const waterMat = new THREE.MeshStandardMaterial({ map: riverTex, color: t.waterColor, roughness: 0.16, metalness: 0.45, transparent: true, opacity: 0.92 });
-    const wGeo = t.river.axis === "z" ? new THREE.BoxGeometry(t.river.width, 0.3, WORLD.halfD * 2 + 12) : new THREE.BoxGeometry(WORLD.halfW * 2 + 12, 0.3, t.river.width);
+    // Always build the river along Z so UVs match identically; rotate 90° for horizontal rivers!
+    const riverLen = isHorizRiver ? WORLD.halfW * 2 + 12 : WORLD.halfD * 2 + 12;
+    const wGeo = new THREE.BoxGeometry(t.river.width, 0.3, riverLen);
     riverMesh = new THREE.Mesh(wGeo, waterMat);
+    if (isHorizRiver) riverMesh.rotation.y = Math.PI / 2;
     riverMesh.position.set(t.river.axis === "z" ? t.river.pos : 0, 0.02, t.river.axis === "x" ? t.river.pos : 0);
     riverMesh.receiveShadow = true; mapGroup.add(riverMesh);
     const bandMat = new THREE.MeshBasicMaterial({ color: 0xe0f7ff, transparent: true, opacity: 0.16, depthWrite: false });
@@ -3180,13 +3166,8 @@
   function updateEnvironmentAnimations(dt) {
     const t = state.time;
     if (riverTex) {
-      if (riverZone && riverZone.axis === "x") {
-        riverTex.offset.x -= dt * 0.16;
-        riverTex.offset.y = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
-      } else {
-        riverTex.offset.y -= dt * 0.16;
-        riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
-      }
+      riverTex.offset.y -= dt * 0.16;
+      riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     
