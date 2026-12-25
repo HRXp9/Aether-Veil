@@ -973,13 +973,10 @@
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
 
-    // Organic caustic ribbons (extra crisp on dream/pastel waters)
-    const isDreamWater = col.r + col.g > 1.05;
+    // Consistent organic caustic ribbons across all realms
     for (let layer = 0; layer < 3; layer++) {
-      g.strokeStyle = isDreamWater
-        ? (layer === 0 ? "rgba(255,255,255,0.52)" : (layer === 1 ? "rgba(224,242,254,0.42)" : "rgba(255,255,255,0.62)"))
-        : (layer === 0 ? "rgba(224,242,254,0.28)" : (layer === 1 ? "rgba(186,230,253,0.22)" : "rgba(255,255,255,0.34)"));
-      g.lineWidth = layer === 2 ? (isDreamWater ? 2.8 : 1.8) : (isDreamWater ? 4.8 : 3.4);
+      g.strokeStyle = layer === 0 ? "rgba(224,242,254,0.30)" : (layer === 1 ? "rgba(186,230,253,0.24)" : "rgba(255,255,255,0.38)");
+      g.lineWidth = layer === 2 ? 2.0 : 3.6;
       for (let y = 0; y < 512; y += (layer === 2 ? 40 : 28)) {
         g.beginPath();
         for (let x = 0; x <= 512; x += 12) {
@@ -1135,38 +1132,30 @@
     const baseCol = new THREE.Color(color);
     const mTexCanvas = document.createElement("canvas"); mTexCanvas.width = 256; mTexCanvas.height = 256;
     const mg = mTexCanvas.getContext("2d");
-    mg.fillStyle = "#d8dee9"; mg.fillRect(0, 0, 256, 256);
+    const mGrad = mg.createLinearGradient(0, 0, 0, 256);
+    mGrad.addColorStop(0.0, "#f1f5f9");
+    mGrad.addColorStop(0.35, "#cbd5e1");
+    mGrad.addColorStop(0.75, "#94a3b8");
+    mGrad.addColorStop(1.0, "#64748b");
+    mg.fillStyle = mGrad;
+    mg.fillRect(0, 0, 256, 256);
+    // Soft gradual atmospheric rock bands
     const mRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-    // Angular rock facets & fissures
-    for (let f = 0; f < 160; f++) {
+    for (let f = 0; f < 28; f++) {
       const fx = mRand(f * 3.7) * 256;
       const fy = mRand(f * 7.1) * 256;
-      const fw = 10 + mRand(f * 11.3) * 28;
-      const fh = 8 + mRand(f * 13.9) * 24;
-      const shade = mRand(f * 17.7);
-      mg.fillStyle = shade < 0.35 ? "rgba(15,23,42,0.34)" : (shade < 0.7 ? "rgba(71,85,105,0.22)" : "rgba(255,255,255,0.24)");
-      mg.beginPath();
-      mg.moveTo(fx, fy);
-      mg.lineTo(fx + fw, fy + (mRand(f * 2.1) - 0.5) * 14);
-      mg.lineTo(fx + fw * 0.65, fy + fh);
-      mg.lineTo(fx - fw * 0.25, fy + fh * 0.75);
-      mg.closePath();
-      mg.fill();
-    }
-    mg.strokeStyle = "rgba(15,23,42,0.35)";
-    mg.lineWidth = 1.4;
-    for (let r = 0; r < 45; r++) {
-      const rx = mRand(r * 19.3 + 40) * 256;
-      const ry = mRand(r * 23.7 + 80) * 256;
-      mg.beginPath();
-      mg.moveTo(rx, ry);
-      mg.lineTo(rx + (mRand(r * 5.1) - 0.5) * 48, ry + 18 + mRand(r * 9.3) * 45);
-      mg.stroke();
+      const rad = 22 + mRand(f * 11.3) * 44;
+      const rg = mg.createRadialGradient(fx, fy, 2, fx, fy, rad);
+      const dark = f % 2 === 0;
+      rg.addColorStop(0, dark ? "rgba(30,41,59,0.14)" : "rgba(255,255,255,0.16)");
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      mg.fillStyle = rg;
+      mg.beginPath(); mg.arc(fx, fy, rad, 0, Math.PI * 2); mg.fill();
     }
     const mTex = new THREE.CanvasTexture(mTexCanvas);
     mTex.wrapS = mTex.wrapT = THREE.RepeatWrapping; mTex.repeat.set(2, 2);
-    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, map: mTex, roughness: 0.92, flatShading: true });
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.74), map: mTex, roughness: 0.95, flatShading: true });
+    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, map: mTex, roughness: 0.88, flatShading: false });
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.80), map: mTex, roughness: 0.90, flatShading: false });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, flatShading: true });
     const grp = new THREE.Group();
     grp.position.set(x, 0, z);
@@ -1273,19 +1262,21 @@
         tGroup.add(tBase, tSlab, tArch, tCrossV, tCrossH);
         mapGroup.add(tGroup);
       } else if (style === "neon" && i % 14 === 0) {
-        // Futuristic holo-pad / neon data plinth (randomized per match)
-        const padGroup = new THREE.Group();
-        padGroup.position.set(gx, 0.04, gz);
-        const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.82, roughness: 0.3 });
-        const glowMat = new THREE.MeshBasicMaterial({ color: i % 28 === 0 ? 0x22d3ee : 0x38bdf8 });
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 0.14, 6), baseMat);
-        base.position.y = 0.07;
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.05, 6, 18), glowMat);
-        ring.rotation.x = Math.PI / 2; ring.position.y = 0.16;
-        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), glowMat);
-        beacon.position.y = 0.62 + (i % 3) * 0.12;
-        padGroup.add(base, ring, beacon);
-        mapGroup.add(padGroup);
+        // Non-interactable futuristic tech prop: compact brushed-steel server crate & cooling vent
+        const tGroup = new THREE.Group();
+        tGroup.position.set(gx, 0, gz);
+        tGroup.rotation.y = (randDeco() * Math.PI);
+        const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.38 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32 });
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.72), metalMat);
+        crate.position.y = 0.28; crate.castShadow = true; crate.receiveShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.78), trimMat);
+        cap.position.y = 0.58;
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.06), ledMat);
+        led.position.set(0, 0.38, 0.37);
+        tGroup.add(crate, cap, led);
+        mapGroup.add(tGroup);
       } else if (style === "dream" && i % 14 === 0) {
         // Fairy-tale mushroom toadstool cluster (randomized per match)
         const mGroup = new THREE.Group();
@@ -1297,6 +1288,13 @@
         stalk.position.y = 0.29; stalk.castShadow = true;
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
         cap.position.y = 0.52; cap.castShadow = true;
+        const spotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        [[0.0, 0.91, 0.0], [0.22, 0.78, 0.14], [-0.22, 0.78, 0.12], [0.16, 0.76, -0.20], [-0.16, 0.76, -0.18]].forEach(([sx, sy, sz]) => {
+          const sp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 6), spotMat);
+          sp.scale.set(1.1, 0.45, 1.1);
+          sp.position.set(sx, sy, sz);
+          mGroup.add(sp);
+        });
         mGroup.add(stalk, cap);
         mapGroup.add(mGroup);
       } else if (style === "dream" && i % 9 === 0) {
