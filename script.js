@@ -10,10 +10,10 @@
     1: {
       id: 1, name: "Ashen Manor", tag: "SCARY REALM",
       desc: "Single & multi-storey manor wings with stairs, flowing river & tombstones.",
-      sky: 0x6b6387, fog: 0x7c7499, sunColor: 0xffd2b0, sunIntensity: 2.8,
-      hemiSky: 0xd9d2f5, hemiGround: 0x4b4759, groundHex: "#666b6e",
-      waterColor: 0x3b6e8c, bridgeColor: 0x8c5a3c, treeLeaf: 0x3e6b5c, mtnColor: 0x575266,
-      houseHex: 0x8e86a3, roofHex: 0xa84b63, doorHex: 0x8c5332, lampColor: 0xffb36b,
+      sky: 0x3a244d, fog: 0x4b2e63, sunColor: 0xff9e44, sunIntensity: 2.9,
+      hemiSky: 0xc084fc, hemiGround: 0x2a1836, groundHex: "#493b5c",
+      waterColor: 0x7c3aed, bridgeColor: 0x6b3e26, treeLeaf: 0x581c87, mtnColor: 0x311c47,
+      houseHex: 0x4c3a69, roofHex: 0xea580c, doorHex: 0x7c2d12, lampColor: 0xfb923c,
       propStyle: "manor",
       river: { axis: "z", pos: 0, width: 6.2 },
       bridges: [{ x: 0, z: -14, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 0, w: 9.0, d: 5.4, h: 1.0 }, { x: 0, z: 14, w: 9.0, d: 5.4, h: 1.0 }],
@@ -32,10 +32,10 @@
     2: {
       id: 2, name: "Dreamland Citadel", tag: "DREAM REALM",
       desc: "Horizontal crystal stream, 1–3 storey pastel manors, stairs & blossom meadows.",
-      sky: 0xbae3ff, fog: 0xd9f0ff, sunColor: 0xfff8e0, sunIntensity: 2.9,
-      hemiSky: 0xfff0fc, hemiGround: 0x89a9cc, groundHex: "#7ec49b",
-      waterColor: 0x67d3f2, bridgeColor: 0xf5b7d2, treeLeaf: 0xf4a7c8, mtnColor: 0x8caed6,
-      houseHex: 0xfce4f0, roofHex: 0x9d8df1, doorHex: 0xf5b5d6, lampColor: 0xfff0ad,
+      sky: 0xcfe8ff, fog: 0xe9d8fd, sunColor: 0xfff3b0, sunIntensity: 3.0,
+      hemiSky: 0xfde2f3, hemiGround: 0x86efac, groundHex: "#86d9b4",
+      waterColor: 0x7dd3fc, bridgeColor: 0xf9a8d4, treeLeaf: 0xf472b6, mtnColor: 0xa5b4fc,
+      houseHex: 0xfff1f7, roofHex: 0xc084fc, doorHex: 0xfde047, lampColor: 0xfef08a,
       propStyle: "dream",
       river: { axis: "x", pos: 0, width: 6.0 },
       bridges: [{ x: -18, z: 0, w: 5.8, d: 8.8, h: 1.0 }, { x: 18, z: 0, w: 5.8, d: 8.8, h: 1.0 }],
@@ -54,10 +54,10 @@
     3: {
       id: 3, name: "Neon Grid Hub", tag: "FUTURE REALM",
       desc: "Flowing coolant canal, single & multi-storey cyber blocks, stairs & holo-pylons.",
-      sky: 0x3b6e9c, fog: 0x528ab8, sunColor: 0xd9f4ff, sunIntensity: 2.8,
+      sky: 0x07132b, fog: 0x0f2547, sunColor: 0xd9f4ff, sunIntensity: 2.8,
       hemiSky: 0x99e6ff, hemiGround: 0x3a546e, groundHex: "#436373",
-      waterColor: 0x22d3ee, bridgeColor: 0x38bdf8, treeLeaf: 0x2dd4bf, mtnColor: 0x36506b,
-      houseHex: 0x4c657d, roofHex: 0x0ea5e9, doorHex: 0x38bdf8, lampColor: 0x67e8f9,
+      waterColor: 0x06b6d4, bridgeColor: 0x38bdf8, treeLeaf: 0x2dd4bf, mtnColor: 0x36506b,
+      houseHex: 0x1e293b, roofHex: 0x0ea5e9, doorHex: 0x38bdf8, lampColor: 0x67e8f9,
       propStyle: "neon",
       river: { axis: "z", pos: 10, width: 6.0 },
       bridges: [{ x: 10, z: -10, w: 8.8, d: 5.2, h: 1.0 }, { x: 10, z: 10, w: 8.8, d: 5.2, h: 1.0 }],
@@ -1273,14 +1273,24 @@
       const fTrimS = fTrimN.clone(); fTrimS.position.set(x, 0.21, z + hd + 0.12);
       mapGroup.add(fTrimN, fTrimS);
       // Glowing upper-storey or side windows
-      if (!has("west")) {
-        const wW = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 1.65), hWinMat);
-        wW.position.set(x - hw - 0.14, Math.min(topH - 1.2, 2.3), z); mapGroup.add(wW);
-      }
-      if (!has("east")) {
-        const wE = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 1.65), hWinMat);
-        wE.position.set(x + hw + 0.14, Math.min(topH - 1.2, 2.3), z); mapGroup.add(wE);
-      }
+      const addFramedWindow = (wx, wy, wz, rotY) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+        wg.rotation.y = rotY;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.45, 0.22), hTrimMat);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.18, 0.26), hWinMat);
+        const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.22, 0.30), hDarkMat);
+        const mullionH = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.12, 0.30), hDarkMat);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.22, 0.42), hDarkMat);
+        sill.position.y = -0.76;
+        wg.add(frame, pane, mullionV, mullionH, sill);
+        mapGroup.add(wg);
+      };
+      const winY = Math.min(topH - 1.35, 2.45);
+      if (!has("west")) addFramedWindow(x - hw - 0.16, winY, z, Math.PI / 2);
+      if (!has("east")) addFramedWindow(x + hw + 0.16, winY, z, Math.PI / 2);
+      if (!has("north")) addFramedWindow(x, winY, z - hd - 0.16, 0);
+      if (!has("south")) addFramedWindow(x, winY, z + hd + 0.16, 0);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
       corniceH.position.set(x, topH + 0.02, z); mapGroup.add(corniceH);
@@ -1300,7 +1310,17 @@
         const pivot = new THREE.Group(); pivot.position.set(dx, 0, dz); pivot.rotation.y = isHoriz ? 0 : Math.PI / 2;
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
         leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
-        pivot.add(leaf); mapGroup.add(pivot);
+        pivot.add(leaf);
+        // Door handle / knob & brass escutcheon on both sides
+        const knobMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.22 });
+        const knobFront = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), knobMat);
+        knobFront.position.set(doorGap * 0.30, storeyH * 0.44, 0.30);
+        const knobBack = knobFront.clone();
+        knobBack.position.z = -0.30;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 0.56), knobMat);
+        plate.position.set(doorGap * 0.30, storeyH * 0.44, 0);
+        pivot.add(knobFront, knobBack, plate);
+        mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
         doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
       });
@@ -1334,6 +1354,27 @@
         const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.75), trimMat);
         merlon.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 0.38, tw.z + sz * (tw.d * 0.42));
         mapGroup.add(merlon);
+      if (t.propStyle === "manor") {
+        // Halloween jack-o'-lantern beacons on tower corners
+        const pMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.9, roughness: 0.45 });
+        const pump = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), pMat);
+        pump.scale.set(1.15, 0.92, 1.15);
+        pump.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 1.05, tw.z + sz * (tw.d * 0.42));
+        mapGroup.add(pump);
+      } else if (t.propStyle === "dream") {
+        // Fairy-tale golden spire tips
+        const spireMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.45, metalness: 0.7, roughness: 0.25 });
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.45, 6), spireMat);
+        spire.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 1.35, tw.z + sz * (tw.d * 0.42));
+        mapGroup.add(spire);
+      } else if (t.propStyle === "neon") {
+        // Futuristic neon holo-halo around tower top
+        const haloMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 });
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(Math.max(tw.w, tw.d) * 0.62, 0.11, 8, 28), haloMat);
+        halo.rotation.x = Math.PI / 2;
+        halo.position.set(tw.x, tw.h + 0.95, tw.z);
+        mapGroup.add(halo);
+      }
       });
       // Glowing arched windows on front/back/sides
       const wy = tw.h * 0.68;
