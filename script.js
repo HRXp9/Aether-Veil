@@ -976,6 +976,7 @@
   let stairOccludeMats = [];
   let windTrees = [];
   let grassTufts = [];
+  let dreamButterflies = [];
   let windMotes = null;
   let sunShafts = [];
   let accentRings = [];
@@ -983,6 +984,28 @@
   let hidingProps = [];
 
   function addTree(x, z, leafColor, scale = 1, collide = true) {
+    if (typeof currentThemeId !== "undefined" && currentThemeId === 1) {
+      const deadMat = new THREE.MeshStandardMaterial({ color: 0x2a1f36, roughness: 0.95, transparent: true, opacity: 1 });
+      const root = new THREE.Mesh(new THREE.CylinderGeometry(0.45 * scale, 0.85 * scale, 0.8 * scale, 6), deadMat);
+      root.position.set(x, 0.4 * scale, z); root.castShadow = true;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.48 * scale, 4.2 * scale, 6), deadMat);
+      trunk.position.set(x, 2.1 * scale, z); trunk.rotation.z = 0.08 * ((x > 0) ? 1 : -1); trunk.castShadow = true;
+      const crown = new THREE.Group();
+      crown.position.set(x, 3.6 * scale, z);
+      for (let bi = 0; bi < 4; bi++) {
+        const ang = (bi / 4) * Math.PI * 2 + 0.4;
+        const br = new THREE.Mesh(new THREE.ConeGeometry(0.16 * scale, 2.8 * scale, 5), deadMat);
+        br.position.set(Math.cos(ang) * 0.9 * scale, 0.7 * scale, Math.sin(ang) * 0.9 * scale);
+        br.rotation.z = -Math.cos(ang) * 0.95;
+        br.rotation.x = Math.sin(ang) * 0.95;
+        crown.add(br);
+      }
+      mapGroup.add(root, trunk, crown);
+      windTrees.push({ crown, phase: (x * 0.37 + z * 0.29) });
+      occluders.push({ cx: x, cz: z, mats: [deadMat], topY: 5.8 * scale, radius: 4.5 });
+      if (collide) wallColliders.push({ minX: x - 0.65 * scale, maxX: x + 0.65 * scale, minZ: z - 0.65 * scale, maxZ: z + 0.65 * scale, minY: 0, topY: 4.5 * scale, blocksLOS: true });
+      return;
+    }
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b442a, roughness: 0.88, transparent: true, opacity: 1 });
     const rootMat = new THREE.MeshStandardMaterial({ color: 0x54351f, roughness: 0.92, transparent: true, opacity: 1 });
     const baseCol = new THREE.Color(leafColor);
@@ -1040,12 +1063,52 @@
       const onHouse = houseZones.some(h => gx >= h.minX - 1.5 && gx <= h.maxX + 1.5 && gz >= h.minZ - 1.5 && gz <= h.maxZ + 1.5);
       if (nearRiver || onHouse) continue;
 
-      if (style === "neon" && i % 11 === 0) {
-        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.8, 0.45), crystalMat);
-        pylon.position.set(gx, 0.9, gz); pylon.castShadow = true; mapGroup.add(pylon);
+      if (style === "manor" && i % 15 === 0) {
+        // Jack-o'-lantern pumpkin with glowing eyes
+        const pGroup = new THREE.Group();
+        pGroup.position.set(gx, 0, gz);
+        pGroup.rotation.y = (i * 1.3) % (Math.PI * 2);
+        const pBodyMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 });
+        const pGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const pStemMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.9 });
+        const pBody = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), pBodyMat);
+        pBody.scale.set(1.18, 0.85, 1.18);
+        pBody.position.y = 0.42;
+        pBody.castShadow = true;
+        const pStem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.28, 6), pStemMat);
+        pStem.position.y = 0.92;
+        const eyeL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 3), pGlowMat);
+        eyeL.position.set(-0.22, 0.50, 0.54);
+        eyeL.rotation.x = Math.PI * 0.5;
+        const eyeR = eyeL.clone();
+        eyeR.position.x = 0.22;
+        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.08), pGlowMat);
+        mouth.position.set(0, 0.28, 0.56);
+        pGroup.add(pBody, pStem, eyeL, eyeR, mouth);
+        mapGroup.add(pGroup);
       } else if (style === "manor" && i % 13 === 0) {
         const tomb = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.35), stoneMat);
         tomb.position.set(gx, 0.65, gz); tomb.castShadow = true; mapGroup.add(tomb);
+      } else if (style === "dream" && i % 9 === 0) {
+        // Multi-petal fairy-tale flower cluster
+        const flColors = [0xf472b6, 0xfde047, 0xc084fc, 0x38bdf8, 0xfb7185];
+        const flCol = flColors[i % flColors.length];
+        const fGroup = new THREE.Group();
+        fGroup.position.set(gx, 0, gz);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.65, 5), grassMat);
+        stem.position.y = 0.32;
+        const center = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 7), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        center.position.y = 0.66;
+        const pMat = new THREE.MeshBasicMaterial({ color: flCol });
+        for (let pi = 0; pi < 5; pi++) {
+          const ang = (pi / 5) * Math.PI * 2;
+          const petal = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), pMat);
+          petal.scale.set(1.2, 0.45, 0.9);
+          petal.position.set(Math.cos(ang) * 0.18, 0.64, Math.sin(ang) * 0.18);
+          fGroup.add(petal);
+        }
+        fGroup.add(stem, center);
+        mapGroup.add(fGroup);
       } else {
         const tuft = new THREE.Group();
         tuft.position.set(gx, 0.02, gz);
@@ -1101,11 +1164,13 @@
     stairOccludeMats.push({ cx: x, cz: z, yBottom, yTop, mats: stepMats });
   }
 
+  let currentThemeId = 1;
   function buildThemeMap(themeId) {
+    currentThemeId = themeId;
     const t = THEMES[themeId] || THEMES[1];
     scene.remove(mapGroup); mapGroup = new THREE.Group(); scene.add(mapGroup);
     wallColliders = []; occluders = []; stairRamps = []; roofPlatforms = []; houseZones = []; doors = [];
-    windTrees = []; grassTufts = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = []; interactives = []; hidingProps = []; windMotes = null;
+    windTrees = []; grassTufts = []; dreamButterflies = []; sunShafts = []; riverFlowBands = []; stairOccludeMats = []; interactives = []; hidingProps = []; windMotes = null;
     riverZone = { axis: t.river.axis, pos: t.river.pos, halfW: t.river.width * 0.5 };
 
     scene.background = new THREE.Color(t.sky);
@@ -1287,10 +1352,10 @@
         mapGroup.add(wg);
       };
       const winY = Math.min(topH - 1.35, 2.45);
-      if (!has("west")) addFramedWindow(x - hw - 0.16, winY, z, Math.PI / 2);
-      if (!has("east")) addFramedWindow(x + hw + 0.16, winY, z, Math.PI / 2);
-      if (!has("north")) addFramedWindow(x, winY, z - hd - 0.16, 0);
-      if (!has("south")) addFramedWindow(x, winY, z + hd + 0.16, 0);
+      if (!has("west")) addFramedWindow(x - hw - 0.56, winY, z, Math.PI / 2);
+      if (!has("east")) addFramedWindow(x + hw + 0.56, winY, z, Math.PI / 2);
+      if (!has("north")) addFramedWindow(x, winY, z - hd - 0.56, 0);
+      if (!has("south")) addFramedWindow(x, winY, z + hd + 0.56, 0);
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.5, d + 0.6), rMat);
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.85, 0.26, d + 0.85), hTrimMat);
       corniceH.position.set(x, topH + 0.02, z); mapGroup.add(corniceH);
@@ -1311,15 +1376,15 @@
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
         leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
         pivot.add(leaf);
-        // Door handle / knob & brass escutcheon on both sides
+        // Door handle / knob & brass escutcheon attached directly to `leaf` so they move with the door
         const knobMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.22 });
         const knobFront = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), knobMat);
-        knobFront.position.set(doorGap * 0.30, storeyH * 0.44, 0.30);
+        knobFront.position.set((doorGap - 0.2) * 0.32, -0.15, 0.29);
         const knobBack = knobFront.clone();
-        knobBack.position.z = -0.30;
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 0.56), knobMat);
-        plate.position.set(doorGap * 0.30, storeyH * 0.44, 0);
-        pivot.add(knobFront, knobBack, plate);
+        knobBack.position.z = -0.29;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.50), knobMat);
+        plate.position.set((doorGap - 0.2) * 0.32, -0.15, 0);
+        leaf.add(knobFront, knobBack, plate);
         mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
         doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
@@ -1393,6 +1458,25 @@
 
     t.trees.forEach(([tx, tz], i) => addTree(tx, tz, t.treeLeaf, 0.9 + (i % 3) * 0.15, true));
     addGroundProps(t.propStyle, t.river);
+    const style = t.propStyle;
+    if (style === "dream") {
+      const bfColors = [0xfde047, 0xf472b6, 0x67e8f9, 0xc084fc];
+      for (let bi = 0; bi < 18; bi++) {
+        const bx = ((bi * 29) % 52) - 26;
+        const bz = ((bi * 43) % 42) - 21;
+        const bf = new THREE.Group();
+        bf.position.set(bx, 1.8 + (bi % 4) * 0.6, bz);
+        const wMat = new THREE.MeshBasicMaterial({ color: bfColors[bi % bfColors.length], side: THREE.DoubleSide });
+        const wL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), wMat);
+        wL.position.x = -0.21;
+        const wR = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), wMat);
+        wR.position.x = 0.21;
+        bf.add(wL, wR);
+        mapGroup.add(bf);
+        dreamButterflies.push({ group: bf, wL, wR, bx, bz, by: bf.position.y, phase: bi * 0.9, radius: 1.8 + (bi % 3) * 1.1 });
+      }
+    }
+
 
     randomizeMatchInteractives(themeId);
   }
@@ -4093,6 +4177,18 @@
             }
           }
         }
+        
+      if (dreamButterflies && dreamButterflies.length) {
+        for (const bf of dreamButterflies) {
+          const tt = state.time * 1.4 + bf.phase;
+          bf.group.position.x = bf.bx + Math.sin(tt * 0.7) * bf.radius;
+          bf.group.position.z = bf.bz + Math.cos(tt * 0.5) * bf.radius;
+          bf.group.position.y = bf.by + Math.sin(tt * 1.8) * 0.45;
+          const flap = Math.sin(state.time * 18 + bf.phase) * 0.95;
+          bf.wL.rotation.y = flap;
+          bf.wR.rotation.y = -flap;
+        }
+      }
         if (windMotes) {
           windMotes.rotation.y += dt * 0.08;
           windMotes.position.y = Math.sin(state.time * 0.8) * 0.9;
