@@ -872,15 +872,13 @@
         dr.position.set(dx, dy, dz);
         const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glowMat);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.06, 6, 18), hullMat);
-        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.22), hullMat);
-        wingL.position.set(-0.72, 0, 0);
-        const wingR = wingL.clone();
-        wingR.position.set(0.72, 0, 0);
-        const tipL = new THREE.Mesh(new THREE.SphereGeometry(0.10, 6, 6), glowMat);
-        tipL.position.set(-1.05, 0, 0);
-        const tipR = tipL.clone();
-        tipR.position.set(1.05, 0, 0);
-        dr.add(core, ring, wingL, wingR, tipL, tipR);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        eye.position.set(0, -0.18, 0.22);
+        const coneMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 4.2, 16, 1, true), coneMat);
+        cone.position.set(0, -2.2, 0.45);
+        cone.rotation.x = -0.18;
+        dr.add(core, ring, eye, cone);
         mapGroup.add(dr);
         neonDrones.push({ group: dr, ring, bx: dx, bz: dz, by: dy, phase: di * 1.35, radius: 3.2 + (di % 4) * 1.6 });
       }
@@ -975,10 +973,13 @@
     g.fillStyle = grad;
     g.fillRect(0, 0, 512, 512);
 
-    // Subtle organic caustic ribbons
+    // Organic caustic ribbons (extra crisp on dream/pastel waters)
+    const isDreamWater = col.r + col.g > 1.05;
     for (let layer = 0; layer < 3; layer++) {
-      g.strokeStyle = layer === 0 ? "rgba(224,242,254,0.22)" : (layer === 1 ? "rgba(186,230,253,0.16)" : "rgba(255,255,255,0.28)");
-      g.lineWidth = layer === 2 ? 1.6 : 3.2;
+      g.strokeStyle = isDreamWater
+        ? (layer === 0 ? "rgba(255,255,255,0.52)" : (layer === 1 ? "rgba(224,242,254,0.42)" : "rgba(255,255,255,0.62)"))
+        : (layer === 0 ? "rgba(224,242,254,0.28)" : (layer === 1 ? "rgba(186,230,253,0.22)" : "rgba(255,255,255,0.34)"));
+      g.lineWidth = layer === 2 ? (isDreamWater ? 2.8 : 1.8) : (isDreamWater ? 4.8 : 3.4);
       for (let y = 0; y < 512; y += (layer === 2 ? 40 : 28)) {
         g.beginPath();
         for (let x = 0; x <= 512; x += 12) {
@@ -1132,8 +1133,22 @@
 
   function addMountain(x, z, radius, height, color) {
     const baseCol = new THREE.Color(color);
-    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.92, flatShading: true });
-    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.76), roughness: 0.95, flatShading: true });
+    const mTexCanvas = document.createElement("canvas"); mTexCanvas.width = 256; mTexCanvas.height = 256;
+    const mg = mTexCanvas.getContext("2d");
+    mg.fillStyle = "#ffffff"; mg.fillRect(0, 0, 256, 256);
+    for (let sy = 0; sy < 256; sy += 14) {
+      mg.fillStyle = (sy % 28 === 0) ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.12)";
+      mg.beginPath();
+      for (let sx = 0; sx <= 256; sx += 16) {
+        const yOff = sy + Math.sin(sx * 0.05 + sy * 0.1) * 4;
+        if (sx === 0) mg.moveTo(sx, yOff); else mg.lineTo(sx, yOff);
+      }
+      mg.lineTo(256, sy + 12); mg.lineTo(0, sy + 12); mg.closePath(); mg.fill();
+    }
+    const mTex = new THREE.CanvasTexture(mTexCanvas);
+    mTex.wrapS = mTex.wrapT = THREE.RepeatWrapping; mTex.repeat.set(2, 2);
+    const mainMat = new THREE.MeshStandardMaterial({ color: baseCol, map: mTex, roughness: 0.92, flatShading: true });
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: baseCol.clone().multiplyScalar(0.74), map: mTex, roughness: 0.95, flatShading: true });
     const snowMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78, flatShading: true });
     const grp = new THREE.Group();
     grp.position.set(x, 0, z);
@@ -1366,8 +1381,38 @@
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
-    const moteColor = themeId === 1 ? 0xe2e8f0 : (themeId === 2 ? 0xf9a8d4 : 0x38bdf8);
-    const moteMat = new THREE.PointsMaterial({ color: moteColor, size: themeId === 3 ? 0.42 : 0.48, transparent: true, opacity: 0.72, depthWrite: false });
+    const makeMoteSprite = (kind) => {
+      const mc = document.createElement("canvas"); mc.width = 64; mc.height = 64;
+      const mg = mc.getContext("2d");
+      mg.clearRect(0, 0, 64, 64);
+      if (kind === "petal") {
+        // Cherry/fairy-tale petal shape
+        mg.fillStyle = "#fbcfe8";
+        mg.beginPath();
+        mg.moveTo(32, 8);
+        mg.bezierCurveTo(54, 18, 52, 46, 32, 56);
+        mg.bezierCurveTo(12, 46, 10, 18, 32, 8);
+        mg.fill();
+      } else if (kind === "ember") {
+        // Spooky glowing ember / ash flake
+        const gGrad = mg.createRadialGradient(32, 32, 2, 32, 32, 28);
+        gGrad.addColorStop(0, "rgba(255,215,150,0.95)");
+        gGrad.addColorStop(0.5, "rgba(251,146,60,0.55)");
+        gGrad.addColorStop(1, "rgba(124,45,18,0)");
+        mg.fillStyle = gGrad;
+        mg.beginPath(); mg.arc(32, 32, 28, 0, Math.PI * 2); mg.fill();
+      } else {
+        // Futuristic crisp data diamond/glyph
+        mg.strokeStyle = "#67e8f9"; mg.lineWidth = 4;
+        mg.beginPath(); mg.moveTo(32, 6); mg.lineTo(58, 32); mg.lineTo(32, 58); mg.lineTo(6, 32); mg.closePath(); mg.stroke();
+        mg.fillStyle = "rgba(34,211,238,0.45)"; mg.fill();
+      }
+      return new THREE.CanvasTexture(mc);
+    };
+    const moteKind = themeId === 1 ? "ember" : (themeId === 2 ? "petal" : "glyph");
+    const moteSprite = makeMoteSprite(moteKind);
+    const moteColor = themeId === 1 ? 0xfdba74 : (themeId === 2 ? 0xf9a8d4 : 0x38bdf8);
+    const moteMat = new THREE.PointsMaterial({ color: moteColor, map: moteSprite, alphaTest: 0.05, size: themeId === 2 ? 0.95 : (themeId === 1 ? 0.85 : 0.78), transparent: true, opacity: 0.88, depthWrite: false });
     windMotes = new THREE.Points(moteGeo, moteMat);
     windMotes.userData = { themeId, phase: motePhase };
     mapGroup.add(windMotes);
@@ -3100,7 +3145,7 @@
         const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
         dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
         if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
-        dr.ring.rotation.z += dt * 3.2;
+        dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
       }
     }
     if (manorBats && manorBats.length) {
@@ -4448,7 +4493,7 @@
             const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
             dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
             if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
-            dr.ring.rotation.z += dt * 3.2;
+            dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
           }
         }
         if (windMotes) {
