@@ -45,7 +45,7 @@
         { x: 24, z: 13, w: 11, d: 9.5, storeys: 2, doors: ["north", "west"] }
       ],
       towers: [
-        { x: 0, z: 14, w: 5.4, d: 5.4, h: 7.8, color: 0xc4b5fd },
+        { x: 0, z: 14, w: 5.4, d: 5.4, h: 7.8, color: 0xf9a8d4 },
         { x: -24, z: -14, w: 4.8, d: 4.8, h: 5.6, color: 0xf9a8d4 },
         { x: 24, z: -14, w: 4.8, d: 4.8, h: 6.6, color: 0xf9a8d4 }
       ],
@@ -1147,7 +1147,7 @@
     grp.add(base);
 
     // Primary sharp spire peak
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.82, height * 0.86, 6), bodyMat);
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.82, height * 0.86, 6), typeof currentThemeId !== "undefined" && currentThemeId === 1 ? lightMat : bodyMat);
     peak.position.y = height * 0.58;
     peak.castShadow = true; peak.receiveShadow = true;
     grp.add(peak);
@@ -1178,9 +1178,9 @@
       cap.position.y = height * 0.875;
       grp.add(cap);
     } else {
-      // Subtle smoky-slate highlight ridge on Scary realm (well contrasted against dark gnarled trees)
-      const crest = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.25, height * 0.24, 6), new THREE.MeshStandardMaterial({ color: 0x7c6f96, roughness: 0.88, flatShading: true }));
-      crest.position.y = height * 0.88;
+      // Clean lighter rocky peak matching Dream & Future mountain silhouette (no pencil-tip cone)
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.28, height * 0.28, 6), new THREE.MeshStandardMaterial({ color: 0x9489ad, roughness: 0.78, flatShading: true }));
+      crest.position.y = height * 0.875;
       grp.add(crest);
     }
 
@@ -1204,7 +1204,8 @@
     bladeGeo.translate(0, 0.625, 0);
 
     const randDeco = () => Math.random();
-    for (let i = 0; i < 160; i++) {
+    const decoCount = style === "dream" ? 260 : 160;
+    for (let i = 0; i < decoCount; i++) {
       const gx = (randDeco() * 2 - 1) * (WORLD.halfW - 3);
       const gz = (randDeco() * 2 - 1) * (WORLD.halfD - 3);
       const nearRiver = river.axis === "z" ? Math.abs(gx - river.pos) < river.width * 0.65 : Math.abs(gz - river.pos) < river.width * 0.65;
@@ -1294,7 +1295,7 @@
         shard3.position.set(-0.24, 0.48, -0.16); shard3.rotation.x = -0.32; shard3.castShadow = true;
         tGroup.add(plinth, shard1, shard2, shard3);
         mapGroup.add(tGroup);
-      } else if (style === "dream" && i % 14 === 0) {
+      } else if (style === "dream" && i % 11 === 0) {
         // Fairy-tale mushroom toadstool cluster (randomized per match)
         const mGroup = new THREE.Group();
         mGroup.position.set(gx, 0, gz);
@@ -1419,6 +1420,29 @@
     if (isHorizRiver) riverMesh.rotation.y = Math.PI / 2;
     riverMesh.position.set(t.river.axis === "z" ? t.river.pos : 0, 0.02, t.river.axis === "x" ? t.river.pos : 0);
     riverMesh.receiveShadow = true; mapGroup.add(riverMesh);
+    // Natural themed river bank borders along both edges
+    const bankW = 1.05;
+    const bankColor = t.propStyle === "manor" ? 0x3b3148 : (t.propStyle === "dream" ? 0xfef3c7 : 0x1e293b);
+    const bankTrimColor = t.propStyle === "manor" ? 0x57534e : (t.propStyle === "dream" ? 0xfbcfe8 : 0x0ea5e9);
+    const bankMat = new THREE.MeshStandardMaterial({ color: bankColor, roughness: t.propStyle === "neon" ? 0.35 : 0.88, metalness: t.propStyle === "neon" ? 0.65 : 0.05 });
+    const bankTrimMat = new THREE.MeshStandardMaterial({ color: bankTrimColor, roughness: t.propStyle === "neon" ? 0.25 : 0.82, emissive: t.propStyle === "neon" ? 0x0ea5e9 : 0x000000, emissiveIntensity: t.propStyle === "neon" ? 0.55 : 0 });
+    [-1, 1].forEach(side => {
+      const bGeo = isHorizRiver ? new THREE.BoxGeometry(riverLen, 0.36, bankW) : new THREE.BoxGeometry(bankW, 0.36, riverLen);
+      const bank = new THREE.Mesh(bGeo, bankMat);
+      const trimGeo = isHorizRiver ? new THREE.BoxGeometry(riverLen, 0.14, 0.26) : new THREE.BoxGeometry(0.26, 0.14, riverLen);
+      const trim = new THREE.Mesh(trimGeo, bankTrimMat);
+      const offset = side * (t.river.width * 0.5 + bankW * 0.42);
+      const trimOff = side * (t.river.width * 0.5 + 0.12);
+      if (isHorizRiver) {
+        bank.position.set(0, 0.08, t.river.pos + offset);
+        trim.position.set(0, 0.28, t.river.pos + trimOff);
+      } else {
+        bank.position.set(t.river.pos + offset, 0.08, 0);
+        trim.position.set(t.river.pos + trimOff, 0.28, 0);
+      }
+      bank.receiveShadow = true;
+      mapGroup.add(bank, trim);
+    });
     const bandMat = new THREE.MeshBasicMaterial({ color: 0xe0f7ff, transparent: true, opacity: 0.16, depthWrite: false });
     const isVertRiver = t.river.axis === "z";
     for (let i = 0; i < 10; i++) {
