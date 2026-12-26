@@ -979,3 +979,14 @@ html, body, #app, #lobby-screen, #game-screen {
   gap: 8px;
   width: 100%;
 }
+
+
+/* Keep lobby header comfortably below the version pill */
+.version-badge {
+  top: max(12px, env(safe-area-inset-top)) !important;
+  right: max(14px, env(safe-area-inset-right)) !important;
+  z-index: 40;
+}
+.lobby-top, .topbar, header.lobby-header, .lobby-head, .lobby-topbar {
+  padding-top: max(48px, calc(env(safe-area-inset-top) + 38px)) !important;
+}

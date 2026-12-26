@@ -944,30 +944,64 @@
         g.fill();
       }
     } else if (style === "neon") {
-      // Balanced cyber deck panels (clean, not distracting)
-      g.fillStyle = "rgba(15, 23, 42, 0.24)";
-      for (let px = 0; px < 256; px += 64) {
-        for (let py = 0; py < 256; py += 64) {
-          g.fillRect(px + 3, py + 3, 58, 58);
-          g.strokeStyle = "rgba(56, 189, 248, 0.12)";
-          g.lineWidth = 1;
-          g.strokeRect(px + 7, py + 7, 50, 50);
-        }
+      c.width = 512; c.height = 512;
+      const ng = c.getContext("2d");
+      ng.fillStyle = "#060d1a";
+      ng.fillRect(0, 0, 512, 512);
+      const pRand = (s) => { const v = Math.sin(s * 91.7 + 173.3) * 43758.5453; return v - Math.floor(v); };
+
+      // Subtle PCB substrate blocks
+      for (let i = 0; i < 24; i++) {
+        const bx = Math.floor(pRand(i * 3.1) * 8) * 64;
+        const by = Math.floor(pRand(i * 5.7) * 8) * 64;
+        ng.fillStyle = i % 3 === 0 ? "rgba(14, 165, 233, 0.12)" : "rgba(15, 23, 42, 0.45)";
+        ng.fillRect(bx + 2, by + 2, 60, 60);
       }
-      // Subtle primary & secondary grid lines
-      g.strokeStyle = "rgba(56, 189, 248, 0.30)"; g.lineWidth = 1.8;
-      for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      g.strokeStyle = "rgba(34, 211, 238, 0.10)"; g.lineWidth = 1;
-      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      // Restrained circuit traces & nodes
-      for (let c = 0; c < 10; c++) {
-        const bx = (c * 53) % 192 + 12;
-        const by = (c * 89) % 192 + 12;
-        g.strokeStyle = c % 2 === 0 ? "rgba(34, 211, 238, 0.32)" : "rgba(129, 140, 248, 0.28)";
-        g.lineWidth = 1.5;
-        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 26, by); g.lineTo(bx + 36, by + 14); g.stroke();
-        g.fillStyle = "rgba(103, 232, 249, 0.42)";
-        g.beginPath(); g.arc(bx, by, 2.2, 0, Math.PI * 2); g.fill();
+
+      // TRON-style orthogonal bus traces (45-deg corners, varied widths, IC pads)
+      for (let tIdx = 0; tIdx < 46; tIdx++) {
+        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 32) * 16;
+        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 32) * 16;
+        const isCyan = tIdx % 4 !== 0;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.78)" : "rgba(249, 115, 22, 0.62)";
+        ng.lineWidth = tIdx % 5 === 0 ? 3.2 : 2.0;
+        ng.beginPath();
+        ng.moveTo(x, y);
+        const segs = 3 + Math.floor(pRand(tIdx * 7.1) * 4);
+        for (let s = 0; s < segs; s++) {
+          const dir = Math.floor(pRand(tIdx * 13.7 + s * 29.3) * 4);
+          const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 4)) * 24;
+          if (dir === 0) x += len;
+          else if (dir === 1) x -= len;
+          else if (dir === 2) y += len;
+          else y -= len;
+          x = Math.max(12, Math.min(500, x));
+          y = Math.max(12, Math.min(500, y));
+          ng.lineTo(x, y);
+        }
+        ng.stroke();
+        // Via pad & glowing terminal dot
+        ng.fillStyle = isCyan ? "#67e8f9" : "#fdba74";
+        ng.beginPath(); ng.arc(x, y, 4.2, 0, Math.PI * 2); ng.fill();
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.35)" : "rgba(249, 115, 22, 0.3)";
+        ng.lineWidth = 1.5;
+        ng.beginPath(); ng.arc(x, y, 7.5, 0, Math.PI * 2); ng.stroke();
+      }
+
+      // Scattered IC microchip silhouettes with pin rows
+      for (let mIdx = 0; mIdx < 7; mIdx++) {
+        const mx = 48 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
+        const my = 48 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
+        ng.fillStyle = "rgba(8, 47, 73, 0.85)";
+        ng.strokeStyle = "rgba(56, 189, 248, 0.7)";
+        ng.lineWidth = 2;
+        ng.fillRect(mx, my, 36, 28);
+        ng.strokeRect(mx, my, 36, 28);
+        ng.fillStyle = "rgba(125, 211, 252, 0.85)";
+        for (let pin = 4; pin < 34; pin += 7) {
+          ng.fillRect(mx + pin, my - 4, 3, 4);
+          ng.fillRect(mx + pin, my + 28, 3, 4);
+        }
       }
     } else {
       // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
@@ -1788,6 +1822,32 @@
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
       corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
       roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      if (t.propStyle === "manor") {
+        // Gothic brick chimney + pitched ridge cap
+        const chimMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.92 });
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 1.3), chimMat);
+        chim.position.set(x + hw * 0.48, topH + 1.15, z - hd * 0.32); chim.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 1.56), hTrimMat);
+        cap.position.set(x + hw * 0.48, topH + 2.32, z - hd * 0.32);
+        mapGroup.add(chim, cap);
+      } else if (t.propStyle === "dream") {
+        // Fairy-tale cupola turret + pastel flowerbox trim
+        const cupMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.65 });
+        const cupola = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.2, 8), cupMat);
+        cupola.position.set(x, topH + 1.0, z); cupola.castShadow = true;
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.45, 8), rMat);
+        spire.position.set(x, topH + 2.25, z); spire.castShadow = true;
+        mapGroup.add(cupola, spire);
+      } else if (t.propStyle === "neon") {
+        // Cyber rooftop relay spire + glowing status bar
+        const mastMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 });
+        const barMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 2.4, 6), mastMat);
+        mast.position.set(x - hw * 0.55, topH + 1.5, z - hd * 0.45);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.52, 0.16, 0.16), barMat);
+        bar.position.set(x, topH + 0.56, z + hd * 0.42);
+        mapGroup.add(mast, bar);
+      }
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
       occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
 
@@ -1814,6 +1874,13 @@
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.62), knobMat);
         plate.position.set(latchX, -0.12, 0);
         leaf.add(knobFront, knobBack, plate);
+        // Perimeter door jamb & threshold sill for air-tight seal when closed
+        const jambMat = new THREE.MeshStandardMaterial({ color: t.propStyle === "manor" ? 0x291d18 : (t.propStyle === "dream" ? 0xe9d5ff : 0x0f172a), roughness: 0.75 });
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.16, wallThick + 0.34), jambMat);
+        sill.position.set(dx, 0.08, dz);
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.22, wallThick + 0.34), jambMat);
+        lintel.position.set(dx, storeyH - 0.10, dz);
+        mapGroup.add(sill, lintel);
         mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
         doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
@@ -3569,7 +3636,7 @@ function updateEnvironmentAnimations(dt) {
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     if (window._activeFloorMat) {
-      window._activeFloorMat.emissiveIntensity = 0.10 + (Math.sin(t * 1.45) * 0.5 + 0.5) * 0.12;
+      window._activeFloorMat.emissiveIntensity = 0.14 + (Math.sin(t * 1.85) * 0.5 + 0.5) * 0.42;
     }
     
     
