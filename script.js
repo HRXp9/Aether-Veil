@@ -965,8 +965,8 @@
         let y = Math.floor(pRand(tIdx * 17.9 + 2) * 15) * 32 + 16;
         const isCyan = tIdx % 3 !== 0;
         const pts = [{ x, y }];
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.32)" : "rgba(251, 146, 60, 0.78)";
-        ng.lineWidth = isCyan ? 1.5 : 2.8;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.17)" : "rgba(251, 146, 60, 0.34)";
+        ng.lineWidth = isCyan ? 1.25 : 1.9;
         ng.beginPath();
         ng.moveTo(x, y);
         const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
@@ -1002,21 +1002,21 @@
           }
         }
         // Subtle via pad & terminal dot
-        ng.fillStyle = isCyan ? "rgba(103, 232, 249, 0.34)" : "rgba(253, 186, 116, 0.26)";
+        ng.fillStyle = isCyan ? "rgba(103, 232, 249, 0.18)" : "rgba(253, 186, 116, 0.15)";
         ng.beginPath(); ng.arc(x, y, 2.0, 0, Math.PI * 2); ng.fill();
       }
 
-      // Higher-contrast IC microchip silhouettes with bus pads & pin rows
+      // Softer IC microchip silhouettes so pulses & entities stay legible
       for (let mIdx = 0; mIdx < 6; mIdx++) {
         const mx = 40 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
         const my = 40 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
-        ng.fillStyle = "rgba(4, 24, 44, 0.96)";
-        ng.strokeStyle = "rgba(103, 232, 249, 0.95)";
-        ng.lineWidth = 2.6;
+        ng.fillStyle = "rgba(8, 22, 38, 0.56)";
+        ng.strokeStyle = "rgba(103, 232, 249, 0.36)";
+        ng.lineWidth = 1.5;
         ng.fillRect(mx, my, 42, 32);
         ng.strokeRect(mx, my, 42, 32);
-        ng.strokeStyle = "rgba(34, 211, 238, 0.55)";
-        ng.lineWidth = 1.2;
+        ng.strokeStyle = "rgba(34, 211, 238, 0.22)";
+        ng.lineWidth = 1.0;
         ng.strokeRect(mx + 7, my + 6, 28, 20);
         ng.fillStyle = "rgba(224, 242, 254, 0.95)";
         for (let pin = 4; pin < 38; pin += 7) {
@@ -2020,6 +2020,34 @@
           pBack.position.z = z - pkgD * 0.5 - 0.16;
           chipGroup.add(pFront, pBack);
         }
+        // Rooftop etched circuit traces, corner vias & subtle amber/cyan bus accents
+        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.65, roughness: 0.3, metalness: 0.7 });
+        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.6 });
+        const armReach = Math.min(hw * 0.78, hd * 0.78, 7.5);
+        const traceSpecs = [
+          // North & South main bus lines + doglegs
+          [pkgW * 0.24, 0.04, armReach - pkgD * 0.5, x + pkgW * 0.24, roofDeckY + 0.03, z + pkgD * 0.5 + (armReach - pkgD * 0.5) * 0.5, traceCyanMat],
+          [pkgW * 0.24, 0.04, armReach - pkgD * 0.5, x - pkgW * 0.24, roofDeckY + 0.03, z - pkgD * 0.5 - (armReach - pkgD * 0.5) * 0.5, traceCyanMat],
+          // East & West amber telemetry buses
+          [armReach - pkgW * 0.5, 0.04, pkgD * 0.22, x + pkgW * 0.5 + (armReach - pkgW * 0.5) * 0.5, roofDeckY + 0.03, z - pkgD * 0.22, traceAmberMat],
+          [armReach - pkgW * 0.5, 0.04, pkgD * 0.22, x - pkgW * 0.5 - (armReach - pkgW * 0.5) * 0.5, roofDeckY + 0.03, z + pkgD * 0.22, traceAmberMat],
+        ];
+        traceSpecs.forEach(([tw, th, td, tx, ty, tz, mat]) => {
+          if (tw > 0.2 && td > 0.2) {
+            const trMesh = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), mat);
+            trMesh.position.set(tx, ty, tz);
+            chipGroup.add(trMesh);
+          }
+        });
+        // Cross-bars & via pads around the rooftop chipset
+        const viaGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.06, 8);
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], vIdx) => {
+          const vx = x + sx * Math.min(hw * 0.62, pkgW * 0.72);
+          const vz = z + sz * Math.min(hd * 0.62, pkgD * 0.72);
+          const via = new THREE.Mesh(viaGeo, vIdx % 2 === 0 ? traceCyanMat : traceAmberMat);
+          via.position.set(vx, roofDeckY + 0.04, vz);
+          chipGroup.add(via);
+        });
         mapGroup.add(pod, podCap, basePad, mast, chipGroup);
         addRoofCollider(podX, podZ, podW + 0.22, podD + 0.22, 1.2);
         addRoofCollider(mastX, mastZ, 1.0, 1.0, 2.2);
@@ -3819,7 +3847,7 @@ function updateEnvironmentAnimations(dt) {
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     if (window._activeFloorMat) {
       // Subtle ambient breathing
-      window._activeFloorMat.emissiveIntensity = 0.11 + (Math.sin(t * 1.35) * 0.5 + 0.5) * 0.06;
+      window._activeFloorMat.emissiveIntensity = 0.075 + (Math.sin(t * 1.35) * 0.5 + 0.5) * 0.04;
       // Traveling slim electric current pulses strictly following the circuit polyline
       if (window._neonPulseCtx && window._neonTraces && window._neonPulseTex) {
         const ctx = window._neonPulseCtx;
