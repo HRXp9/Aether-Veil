@@ -1031,3 +1031,20 @@ html, body, #app, #lobby-screen, #game-screen {
   width: 100% !important;
   justify-content: flex-start !important;
 }
+
+
+/* Item 1: Lobby title + version pill on the exact same top row */
+.lobby-top .lobby-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  flex: 0 0 100%;
+}
+.lobby-top .version-badge {
+  position: static !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  margin-left: auto;
+}
