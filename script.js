@@ -1743,7 +1743,7 @@
       bg.fillRect(0, 0, 256, 256);
       const rows = 8, cols = 4;
       const bh = 256 / rows, bw = 256 / cols;
-      const pad = 4;
+      const pad = 3;
       for (let r = 0; r < rows; r++) {
         const offset = (r % 2) * (bw * 0.5);
         for (let c = -1; c <= cols; c++) {
@@ -1753,16 +1753,19 @@
           bg.globalAlpha = 0.96;
           bg.fillRect(x + pad, y + pad * 0.5, bw - pad * 2, bh - pad);
           bg.globalAlpha = 1;
-          bg.fillStyle = "rgba(255,255,255,0.26)";
-          bg.fillRect(x + pad, y + pad * 0.5, bw - pad * 2, 3);
-          bg.fillStyle = "rgba(76,29,149,0.18)";
-          bg.fillRect(x + pad, y + bh - pad * 0.5 - 2.5, bw - pad * 2, 2.5);
+          bg.fillStyle = "rgba(255,255,255,0.24)";
+          bg.fillRect(x + pad, y + pad * 0.5, bw - pad * 2, 2.5);
+          bg.fillStyle = "rgba(76,29,149,0.16)";
+          bg.fillRect(x + pad, y + bh - pad * 0.5 - 2, bw - pad * 2, 2);
         }
       }
       bg.globalAlpha = 1;
       const tex = new THREE.CanvasTexture(bc);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(repeatX, repeatY);
+      if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+        tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      }
       return tex;
     }
     const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
@@ -1780,10 +1783,10 @@
         const wallTex = mMat.map.clone();
         wallTex.needsUpdate = true;
         wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
-        const span = Math.max(w, d);
-        const tileW = 6.0;
+        const horizSpan = w >= d ? w : d;
+        const tileW = 4.0;
         const tileH = 3.2;
-        wallTex.repeat.set(Math.max(1, span / tileW), Math.max(1, h / tileH));
+        wallTex.repeat.set(Math.max(1, Math.round(horizSpan / tileW)), Math.max(1, Math.round(h / tileH)));
         mMat.map = wallTex;
         mMat.bumpMap = wallTex;
       }
@@ -1920,38 +1923,44 @@
         mapGroup.add(chim, cap);
         addRoofCollider(cx, cz, 1.56, 1.56, 2.0);
       } else if (t.propStyle === "dream") {
-        // Castle battlement parapet (crenellations / merlons) + corner turrets
+        // Castle battlement parapet (crenellations / merlons) + cleanly inset corner turrets
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
-        const merlonH = 0.92, merlonW = 1.05, merlonD = 0.62;
-        const spanX = w + 0.3;
-        const countX = Math.max(3, Math.floor(spanX / 2.1));
+        const merlonH = 0.82, merlonW = 0.92, merlonD = 0.52;
+        const cornerInsetX = Math.max(1.35, hw - 1.15);
+        const cornerInsetZ = Math.max(1.35, hd - 1.15);
+        const spanX = Math.max(2.0, cornerInsetX * 2 - 1.4);
+        const countX = Math.max(2, Math.floor(spanX / 2.2));
         for (let i = 0; i < countX; i++) {
-          const mx = x - spanX * 0.5 + ((i + 0.5) / countX) * spanX;
+          const mx = countX === 1 ? x : (x - spanX * 0.5 + (i / (countX - 1)) * spanX);
           const mN = new THREE.Mesh(new THREE.BoxGeometry(merlonW, merlonH, merlonD), merlonMat);
-          mN.position.set(mx, roofDeckY + merlonH * 0.5, z - hd - 0.04);
+          mN.position.set(mx, roofDeckY + merlonH * 0.5, z - hd + 0.14);
           const mS = mN.clone();
-          mS.position.z = z + hd + 0.04;
+          mS.position.z = z + hd - 0.14;
           mN.castShadow = mS.castShadow = true;
           mapGroup.add(mN, mS);
         }
-        const spanZ = d + 0.3;
-        const countZ = Math.max(3, Math.floor(spanZ / 2.1));
+        const spanZ = Math.max(2.0, cornerInsetZ * 2 - 1.4);
+        const countZ = Math.max(2, Math.floor(spanZ / 2.2));
         for (let i = 0; i < countZ; i++) {
-          const mz = z - spanZ * 0.5 + ((i + 0.5) / countZ) * spanZ;
+          const mz = countZ === 1 ? z : (z - spanZ * 0.5 + (i / (countZ - 1)) * spanZ);
           const mW = new THREE.Mesh(new THREE.BoxGeometry(merlonD, merlonH, merlonW), merlonMat);
-          mW.position.set(x - hw - 0.04, roofDeckY + merlonH * 0.5, mz);
+          mW.position.set(x - hw + 0.14, roofDeckY + merlonH * 0.5, mz);
           const mE = mW.clone();
-          mE.position.x = x + hw + 0.04;
+          mE.position.x = x + hw - 0.14;
           mW.castShadow = mE.castShadow = true;
           mapGroup.add(mW, mE);
         }
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
-          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 1.35, 8), merlonMat);
-          turret.position.set(x + sx * (hw * 0.86), roofDeckY + 0.68, z + sz * (hd * 0.86));
-          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.05, 8), rMat);
-          cap.position.set(x + sx * (hw * 0.86), roofDeckY + 1.85, z + sz * (hd * 0.86));
-          turret.castShadow = cap.castShadow = true;
-          mapGroup.add(turret, cap);
+          const tx = x + sx * cornerInsetX;
+          const tz = z + sz * cornerInsetZ;
+          const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 1.36), hTrimMat);
+          plinth.position.set(tx, roofDeckY + 0.12, tz);
+          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 1.22, 8), merlonMat);
+          turret.position.set(tx, roofDeckY + 0.85, tz);
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.96, 8), rMat);
+          cap.position.set(tx, roofDeckY + 1.94, tz);
+          plinth.castShadow = turret.castShadow = cap.castShadow = true;
+          mapGroup.add(plinth, turret, cap);
         });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
@@ -3624,7 +3633,18 @@
     accentRings.push({ mesh: ring, mat, age: 0, duration, maxScale });
   }
   function updateDoors(dt) {
-    doors.forEach(d => { const target = d.open ? 1 : 0; d.openAnim += (target - d.openAnim) * Math.min(1, dt * 8); const dir = d.outDir || 1; d.leaf.rotation.y = d.openAnim * (Math.PI * 0.52) * dir; d.leaf.position.x = d.openAnim * (d.width * 0.42); d.leaf.position.z = d.openAnim * (d.width * 0.45) * dir; });
+    const safeDt = Math.min(0.05, Math.max(0, dt || 0));
+    const factor = 1 - Math.exp(-9.5 * safeDt);
+    doors.forEach(d => {
+      const target = d.open ? 1 : 0;
+      d.openAnim += (target - d.openAnim) * factor;
+      if (Math.abs(target - d.openAnim) < 0.001) d.openAnim = target;
+      const eased = d.openAnim * d.openAnim * (3 - 2 * d.openAnim);
+      const dir = d.outDir || 1;
+      d.leaf.rotation.y = eased * (Math.PI * 0.52) * dir;
+      d.leaf.position.x = eased * (d.width * 0.42);
+      d.leaf.position.z = eased * (d.width * 0.45) * dir;
+    });
     for (let i = accentRings.length - 1; i >= 0; i--) {
       const r = accentRings[i];
       r.age += dt;
