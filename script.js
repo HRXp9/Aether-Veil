@@ -958,20 +958,23 @@
         ng.fillRect(bx + 2, by + 2, 60, 60);
       }
 
-      // Simplified, clean orthogonal bus traces + store paths for electric pulse animation
+      // Less crowded, clean orthogonal bus traces + precomputed pulse paths
       window._neonTraces = [];
-      for (let tIdx = 0; tIdx < 24; tIdx++) {
-        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 16) * 32;
-        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 16) * 32;
+      for (let tIdx = 0; tIdx < 13; tIdx++) {
+        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 15) * 32 + 16;
+        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 15) * 32 + 16;
         const isCyan = tIdx % 4 !== 0;
         const pts = [{ x, y }];
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.24)" : "rgba(249, 115, 22, 0.17)";
-        ng.lineWidth = tIdx % 4 === 0 ? 2.0 : 1.3;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.14)" : "rgba(249, 115, 22, 0.10)";
+        ng.lineWidth = tIdx % 4 === 0 ? 1.8 : 1.1;
         ng.beginPath();
         ng.moveTo(x, y);
         const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
+        let prevDir = -1;
         for (let s = 0; s < segs; s++) {
-          const dir = Math.floor(pRand(tIdx * 13.7 + s * 29.3) * 4);
+          let dir = Math.floor(pRand(tIdx * 13.7 + s * 29.3) * 4);
+          if (prevDir !== -1 && (dir === (prevDir ^ 1))) dir = (dir + 1) % 4;
+          const prevX = x, prevY = y;
           const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 3)) * 32;
           if (dir === 0) x += len;
           else if (dir === 1) x -= len;
@@ -979,14 +982,28 @@
           else y -= len;
           x = Math.max(16, Math.min(496, x));
           y = Math.max(16, Math.min(496, y));
-          ng.lineTo(x, y);
-          pts.push({ x, y });
+          if (x !== prevX || y !== prevY) {
+            ng.lineTo(x, y);
+            pts.push({ x, y });
+            prevDir = dir;
+          }
         }
         ng.stroke();
-        window._neonTraces.push({ pts, isCyan, speed: 0.22 + pRand(tIdx * 5.9) * 0.28, phase: pRand(tIdx * 8.3) });
-        // Via pad & glowing terminal dot
-        ng.fillStyle = isCyan ? "rgba(103, 232, 249, 0.45)" : "rgba(253, 186, 116, 0.35)";
-        ng.beginPath(); ng.arc(x, y, 2.2, 0, Math.PI * 2); ng.fill();
+        if (pts.length >= 2) {
+          const lens = [];
+          let totalLen = 0;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const segLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+            lens.push(segLen);
+            totalLen += segLen;
+          }
+          if (totalLen > 1) {
+            window._neonTraces.push({ pts, lens, totalLen, isCyan, speed: 0.24 + pRand(tIdx * 5.9) * 0.24, phase: pRand(tIdx * 8.3) });
+          }
+        }
+        // Subtle via pad & terminal dot
+        ng.fillStyle = isCyan ? "rgba(103, 232, 249, 0.34)" : "rgba(253, 186, 116, 0.26)";
+        ng.beginPath(); ng.arc(x, y, 2.0, 0, Math.PI * 2); ng.fill();
       }
 
       // Fewer, cleaner IC microchip silhouettes with pin rows
@@ -1734,11 +1751,14 @@
           const y = r * bh;
           const shade = bRand(r * 13 + c * 7);
           bg.fillStyle = baseHex;
-          bg.globalAlpha = 0.86 + shade * 0.14;
-          bg.fillRect(x + 2, y + 2, bw - 4, bh - 4);
-          // Subtle fairy-tale top bevel highlight
-          bg.fillStyle = "rgba(255,255,255,0.22)";
-          bg.fillRect(x + 2, y + 2, bw - 4, 4);
+          bg.globalAlpha = 0.78 + shade * 0.22;
+          bg.fillRect(x + 3.5, y + 3.5, bw - 7, bh - 7);
+          // Crisp fairy-tale top highlight + bottom shadow edge for visible brick depth
+          bg.globalAlpha = 1;
+          bg.fillStyle = "rgba(255,255,255,0.34)";
+          bg.fillRect(x + 3.5, y + 3.5, bw - 7, 4);
+          bg.fillStyle = "rgba(76,29,149,0.22)";
+          bg.fillRect(x + 3.5, y + bh - 6.5, bw - 7, 3);
         }
       }
       bg.globalAlpha = 1;
@@ -1747,8 +1767,9 @@
       tex.repeat.set(repeatX, repeatY);
       return tex;
     }
+    const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 2, 1) : null;
     const houseMat = t.propStyle === "dream"
-      ? new THREE.MeshStandardMaterial({ map: makeDreamBrickTexture("#fce7f3", "#c4b5fd", 2, 1), roughness: 0.72, transparent: true, opacity: 1 })
+      ? new THREE.MeshStandardMaterial({ map: dreamBrickTex, bumpMap: dreamBrickTex, bumpScale: 0.08, roughness: 0.72, transparent: true, opacity: 1 })
       : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
     const roofMat = new THREE.MeshStandardMaterial({ color: t.roofHex, roughness: 0.65, transparent: true, opacity: 1 });
     const doorMat = new THREE.MeshStandardMaterial({ color: t.doorHex, roughness: 0.65 });
@@ -1914,9 +1935,27 @@
         basePad.position.set(mastX, roofDeckY + 0.16, mastZ);
         const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 2.1, 8), hullMat);
         mast.position.set(mastX, roofDeckY + 1.25, mastZ);
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.08, 0.08), ledMat);
-        strip.position.set(x, roofDeckY + 0.06, z + hd * 0.46);
-        mapGroup.add(pod, podCap, basePad, mast, strip);
+        // Recessed futuristic SoC / chipset assembly (replaces white line strip)
+        const chipGroup = new THREE.Group();
+        const pkgMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32 });
+        const dieMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.90, roughness: 0.22 });
+        const pinMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7, metalness: 0.85, roughness: 0.25 });
+        const pkgW = Math.min(w * 0.52, 4.4), pkgD = Math.min(d * 0.52, 4.4);
+        const pkg = new THREE.Mesh(new THREE.BoxGeometry(pkgW, 0.16, pkgD), pkgMat);
+        pkg.position.set(x, roofDeckY + 0.08, z);
+        const die = new THREE.Mesh(new THREE.BoxGeometry(pkgW * 0.52, 0.08, pkgD * 0.52), dieMat);
+        die.position.set(x, roofDeckY + 0.18, z);
+        chipGroup.add(pkg, die);
+        const pinCount = 5;
+        for (let i = 0; i < pinCount; i++) {
+          const px = x - pkgW * 0.38 + (i / (pinCount - 1)) * (pkgW * 0.76);
+          const pFront = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.36), pinMat);
+          pFront.position.set(px, roofDeckY + 0.06, z + pkgD * 0.5 + 0.16);
+          const pBack = pFront.clone();
+          pBack.position.z = z - pkgD * 0.5 - 0.16;
+          chipGroup.add(pFront, pBack);
+        }
+        mapGroup.add(pod, podCap, basePad, mast, chipGroup);
         addRoofCollider(podX, podZ, podW + 0.22, podD + 0.22, 1.2);
         addRoofCollider(mastX, mastZ, 1.0, 1.0, 2.2);
       }
@@ -3714,18 +3753,13 @@ function updateEnvironmentAnimations(dt) {
         for (const tr of window._neonTraces) {
           const pts = tr.pts;
           if (!pts || pts.length < 2) continue;
-          const lens = [];
-          let totalLen = 0;
-          for (let i = 0; i < pts.length - 1; i++) {
-            const segLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
-            lens.push(segLen);
-            totalLen += segLen;
-          }
-          if (totalLen < 1) continue;
-          const span = Math.min(46, totalLen * 0.34);
-          const head = ((t * tr.speed * 180 + tr.phase * totalLen) % totalLen);
+          const lens = tr.lens;
+          const totalLen = tr.totalLen;
+          if (!lens || totalLen < 1) continue;
+          const span = Math.min(54, totalLen * 0.36);
+          const head = ((t * tr.speed * 165 + tr.phase * (totalLen + span)) % (totalLen + span));
           const sampleAt = (dist) => {
-            let d = (dist % totalLen + totalLen) % totalLen;
+            let d = Math.max(0, Math.min(totalLen, dist));
             for (let i = 0; i < lens.length; i++) {
               if (d <= lens[i] || i === lens.length - 1) {
                 const f = lens[i] > 0 ? Math.min(1, d / lens[i]) : 0;
@@ -3735,19 +3769,25 @@ function updateEnvironmentAnimations(dt) {
             }
             return pts[pts.length - 1];
           };
-          const steps = 6;
-          for (let s = 0; s < steps; s++) {
-            const p0 = sampleAt(head - span * (s / steps));
-            const p1 = sampleAt(head - span * ((s + 1) / steps));
-            const alpha = (1 - s / steps) * 0.9;
-            ctx.strokeStyle = tr.isCyan
-              ? `rgba(125, 211, 252, ${alpha.toFixed(2)})`
-              : `rgba(253, 186, 116, ${alpha.toFixed(2)})`;
-            ctx.lineWidth = Math.max(1.2, 2.8 * (1 - s / (steps + 1)));
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.stroke();
+          const steps = 8;
+          for (let pIdx = 0; pIdx < 2; pIdx++) {
+            const isHalo = pIdx === 0;
+            for (let s = 0; s < steps; s++) {
+              const d0 = head - span * (s / steps);
+              const d1 = head - span * ((s + 1) / steps);
+              if (d0 <= 0 || d1 >= totalLen) continue;
+              const p0 = sampleAt(d0);
+              const p1 = sampleAt(d1);
+              const falloff = 1 - s / steps;
+              ctx.strokeStyle = isHalo
+                ? (tr.isCyan ? `rgba(34, 211, 238, ${(falloff * 0.38).toFixed(2)})` : `rgba(251, 146, 60, ${(falloff * 0.34).toFixed(2)})`)
+                : (tr.isCyan ? `rgba(224, 242, 254, ${(falloff * 0.98).toFixed(2)})` : `rgba(254, 243, 199, ${(falloff * 0.96).toFixed(2)})`);
+              ctx.lineWidth = isHalo ? Math.max(4.5, 9.0 * falloff) : Math.max(1.6, 3.2 * falloff);
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
           }
         }
         window._neonPulseTex.needsUpdate = true;

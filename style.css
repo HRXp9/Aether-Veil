@@ -1015,3 +1015,19 @@ html, body, #app, #lobby-screen, #game-screen {
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
+
+/* v122: Main lobby Aether Veil title & logo stacked at top-left above header toolbar */
+.lobby-top {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+.crest-title {
+  align-self: flex-start !important;
+  justify-content: flex-start !important;
+}
+.lobby-toolbar {
+  width: 100% !important;
+  justify-content: flex-start !important;
+}
