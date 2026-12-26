@@ -797,35 +797,62 @@
       if (bgmMaster && bgmMaster.context !== audioCtx) bgmMaster = null;
       if (!bgmMaster) {
         bgmMaster = audioCtx.createGain();
-        bgmMaster.gain.value = 0.055;
+        bgmMaster.gain.value = 0.075;
         bgmMaster.connect(audioCtx.destination);
       }
-      const scales = {
-        1: [146.83, 174.61, 220.00, 261.63, 293.66, 220.00, 196.00, 174.61], // Ashen Manor (D minor)
-        2: [261.63, 329.63, 392.00, 493.88, 523.25, 493.88, 392.00, 329.63], // Dreamland (C maj7)
-        3: [196.00, 233.08, 293.66, 349.23, 392.00, 349.23, 293.66, 233.08]  // Neon Grid (G minor7)
+      // Original procedural realm scores: each realm has its own scale, rhythm,
+      // bass movement and sustained harmonic bed; no external/copyrighted tracks.
+      const scores = {
+        1: { // Ashen Manor — eerie D-minor bell motif, low drone and sparse pulse
+          melody: [293.66, 220.00, 261.63, 196.00, 174.61, 220.00, 146.83, 196.00],
+          bass: [73.42, 87.31, 65.41, 98.00], chord: [146.83, 174.61, 220.00],
+          wave: "sine", beat: 610, echo: 0.24
+        },
+        2: { // Dreamland — warm, floating C-major seventh / pentatonic theme
+          melody: [523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 493.88, 587.33],
+          bass: [130.81, 164.81, 196.00, 146.83], chord: [261.63, 329.63, 392.00],
+          wave: "sine", beat: 570, echo: 0.38
+        },
+        3: { // Neon Grid — pulsing G-minor synth arpeggio with a firmer electronic bass
+          melody: [392.00, 466.16, 587.33, 698.46, 587.33, 466.16, 349.23, 466.16],
+          bass: [98.00, 116.54, 146.83, 87.31], chord: [196.00, 233.08, 293.66],
+          wave: "triangle", beat: 390, echo: 0.12
+        }
       };
-      const notes = scales[themeId] || scales[1];
+      const score = scores[themeId] || scores[1];
       bgmStep = 0;
+      const note = (freq, wave, peak, duration, attack = 0.035, detune = 0) => {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const env = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        osc.type = wave; osc.frequency.setValueAtTime(freq, now); osc.detune.value = detune;
+        filter.type = "lowpass"; filter.frequency.setValueAtTime(themeId === 3 ? 2400 : 1500, now);
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(peak, now + attack);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(filter); filter.connect(env); env.connect(bgmMaster);
+        osc.start(now); osc.stop(now + duration + 0.03);
+      };
       bgmTimer = setInterval(() => {
         if (!state.bgmOn || state.screen !== "game" || !state.match || state.match.ended) return;
         if (!audioCtx || audioCtx.state === "suspended") return;
-        const now = audioCtx.currentTime;
-        const freq = notes[bgmStep % notes.length];
-        bgmStep += 1;
-
-        const osc = audioCtx.createOscillator();
-        const env = audioCtx.createGain();
-        osc.type = themeId === 3 ? "triangle" : "sine";
-        osc.frequency.setValueAtTime(freq, now);
-        env.gain.setValueAtTime(0.0001, now);
-        env.gain.linearRampToValueAtTime(0.45, now + 0.08);
-        env.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
-        osc.connect(env);
-        env.connect(bgmMaster);
-        osc.start(now);
-        osc.stop(now + 0.7);
-      }, 480);
+        const step = bgmStep++;
+        const f = score.melody[step % score.melody.length];
+        // Main motif: gentle bell-like tone in the haunted/dream realms, sharper synth in Neon.
+        note(f, score.wave, themeId === 3 ? 0.16 : 0.12, themeId === 1 ? 0.58 : 0.48, 0.045);
+        if (themeId === 1 && step % 4 === 2) note(f * 0.5, "triangle", 0.035, 0.82, 0.12, -4);
+        if (themeId === 2 && step % 2 === 0) note(f * 2, "sine", 0.025, 0.72, 0.18, 3);
+        if (themeId === 3 && step % 2 === 0) note(f * 0.5, "square", 0.045, 0.22, 0.008);
+        if (step % 4 === 0) {
+          const bass = score.bass[(step / 4) % score.bass.length];
+          note(bass, themeId === 3 ? "sawtooth" : "triangle", themeId === 3 ? 0.11 : 0.075, 1.55, 0.12);
+        }
+        if (step % 8 === 0) {
+          score.chord.forEach((hz, i) => note(hz, "sine", themeId === 1 ? 0.018 : 0.025, 3.5, 0.55, (i - 1) * 4));
+        }
+        if (themeId === 3 && step % 4 === 2) note(55, "sine", 0.035, 0.16, 0.006);
+      }, score.beat);
     } catch (_) {}
   }
 
@@ -1776,28 +1803,34 @@
       const canvas = document.createElement("canvas");
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#211711"; ctx.fillRect(0, 0, 512, 512);
-      const boardH = 64;
-      const boards = ["#493020", "#563927", "#3e2a20", "#60412c", "#4a3021", "#38251c", "#65452e", "#432b20"];
-      for (let row = 0; row < 8; row++) {
-        const y = row * boardH;
-        const offset = (row % 2) * 38;
-        ctx.fillStyle = "#1c130f"; ctx.fillRect(0, y, 512, 5);
-        for (let x = -80; x < 560; x += 170) {
-          const bx = x + offset;
-          ctx.fillStyle = boards[(row + Math.floor((x + 80) / 170)) % boards.length];
-          ctx.fillRect(bx + 2, y + 5, 166, boardH - 7);
-          // Uneven age streaks and grain lines give each board a worn, hand-cut surface.
-          for (let g = 0; g < 5; g++) {
-            const gy = y + 12 + g * 10 + ((row + g) % 3);
-            ctx.strokeStyle = g % 2 ? "rgba(18,11,8,0.28)" : "rgba(190,145,94,0.16)";
-            ctx.lineWidth = g % 2 ? 2 : 1;
-            ctx.beginPath(); ctx.moveTo(bx + 8, gy); ctx.bezierCurveTo(bx + 48, gy - 3, bx + 105, gy + 3, bx + 160, gy - 1); ctx.stroke();
-          }
-          ctx.fillStyle = "rgba(12,8,6,0.65)";
-          ctx.beginPath(); ctx.arc(bx + 12, y + 14, 2.5, 0, Math.PI * 2); ctx.arc(bx + 156, y + 14, 2.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "rgba(210,170,116,0.12)"; ctx.fillRect(bx + 4, y + 6, 160, 2);
+      ctx.fillStyle = "#24180f"; ctx.fillRect(0, 0, 512, 512);
+      const boardW = 64;
+      const oak = ["#76502f", "#845b35", "#6b472b", "#91663d", "#795333", "#60402a", "#89603a", "#704a2d"];
+      for (let col = 0; col < 8; col++) {
+        const x = col * boardW;
+        const tone = oak[(col * 5 + 2) % oak.length];
+        ctx.fillStyle = "#20150e"; ctx.fillRect(x, 0, 5, 512);
+        ctx.fillStyle = tone; ctx.fillRect(x + 3, 2, boardW - 6, 508);
+        // Oak grain runs vertically along each plank, with irregular darker pores.
+        for (let g = 0; g < 10; g++) {
+          const gx = x + 8 + g * 5.2 + Math.sin(col * 1.7 + g) * 1.6;
+          ctx.strokeStyle = g % 3 === 0 ? "rgba(39,22,11,0.34)" : "rgba(225,181,119,0.16)";
+          ctx.lineWidth = g % 3 === 0 ? 2.2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(gx, 4);
+          ctx.bezierCurveTo(gx - 4, 145, gx + 4, 330, gx + Math.sin(g + col) * 2, 508);
+          ctx.stroke();
         }
+        // Subtle cathedral grain and occasional knots make the oak read as real timber.
+        const knotY = 92 + ((col * 73) % 320);
+        ctx.strokeStyle = "rgba(35,20,11,0.34)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(x + 31, knotY, 5.5, 13, 0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(218,171,111,0.24)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(x + 31, knotY, 2.6, 7, 0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "rgba(17,11,7,0.5)";
+        ctx.beginPath(); ctx.arc(x + 10, 10, 2.2, 0, Math.PI * 2); ctx.arc(x + 54, 10, 2.2, 0, Math.PI * 2);
+        ctx.arc(x + 10, 502, 2.2, 0, Math.PI * 2); ctx.arc(x + 54, 502, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(235,193,137,0.13)"; ctx.fillRect(x + 5, 3, 2, 506);
       }
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1823,8 +1856,8 @@
         wallTex.needsUpdate = true;
         wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
         const horizSpan = w >= d ? w : d;
-        const tileW = t.propStyle === "manor" ? 3.2 : 4.0;
-        const tileH = t.propStyle === "manor" ? 1.4 : 3.2;
+        const tileW = t.propStyle === "manor" ? 1.35 : 4.0;
+        const tileH = t.propStyle === "manor" ? 5.0 : 3.2;
         wallTex.repeat.set(Math.max(1, Math.round(horizSpan / tileW)), Math.max(1, Math.round(h / tileH)));
         mMat.map = wallTex;
         mMat.bumpMap = wallTex;
@@ -4233,51 +4266,66 @@ function updateEnvironmentAnimations(dt) {
     }
   }
 
+  const losRaycaster = new THREE.Raycaster();
+  const losFadedObjects = new Map();
   function updateOccluders(me, dt) {
     if (!me) return;
-    const camX = camera.position.x, camY = camera.position.y, camZ = camera.position.z;
-    for (const o of occluders) {
-      let target = 1.0;
-      if (me) {
-        const dx = me.x - camX, dz = me.z - camZ;
-        const segLenSq = dx * dx + dz * dz;
-        let t = 0;
-        if (segLenSq > 0.0001) {
-          t = Math.max(0, Math.min(1, ((o.cx - camX) * dx + (o.cz - camZ) * dz) / segLenSq));
-        }
-        const closestX = camX + t * dx;
-        const closestZ = camZ + t * dz;
-        const distToRay = Math.hypot(o.cx - closestX, o.cz - closestZ);
-        const occRadius = Math.max(1.35, (o.radius || 4) * 0.42);
-        const inFrontOfPlayer = t > 0.10 && t < 0.90;
-        const playerAboveOccluder = me.y > (o.topY || 12) + 0.35;
-        const heightBlocks = !playerAboveOccluder && (me.y + 1.65) < (o.topY || 12) && camY > (me.y + 0.35);
-        const withinWallFootprint = o.minX === undefined || (closestX >= o.minX - 0.8 && closestX <= o.maxX + 0.8 && closestZ >= o.minZ - 0.8 && closestZ <= o.maxZ + 0.8);
-        // Fade only a structure that genuinely intersects the camera-to-character sightline.
-        // Being far away, standing on a roof, or merely being underneath a deck is not enough.
-        if (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks) {
-          target = 0.18;
-        }
-      }
-      for (const m of o.mats) {
-        m.transparent = true;
-        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
+    const hitsNow = new Set();
+    // Test the actual rendered camera sightline to the character, rather than
+    // estimating obstruction from a 2D distance to the camera/player segment.
+    // Multiple body-height targets prevent a wall from hiding the whole avatar.
+    const targets = [
+      new THREE.Vector3(me.x, me.y + 0.72, me.z),
+      new THREE.Vector3(me.x, me.y + 1.38, me.z),
+      new THREE.Vector3(me.x, me.y + 1.92, me.z)
+    ];
+    camera.updateMatrixWorld(true);
+    mapGroup.updateMatrixWorld(true);
+    const origin = camera.position.clone();
+    for (const target of targets) {
+      const direction = target.clone().sub(origin);
+      const distance = direction.length();
+      if (distance < 0.5) continue;
+      direction.normalize();
+      losRaycaster.set(origin, direction);
+      losRaycaster.near = 0.12;
+      losRaycaster.far = Math.max(0.15, distance - 0.28);
+      const intersections = losRaycaster.intersectObject(mapGroup, true);
+      for (const hit of intersections) {
+        const obj = hit.object;
+        if (!obj || !obj.material || obj.userData.noLOSFade) continue;
+        hitsNow.add(obj);
       }
     }
-    for (const st of stairOccludeMats) {
-      let target = 1.0;
-      if (me) {
-        const dx = me.x - camX, dz = me.z - camZ;
-        const segLenSq = dx * dx + dz * dz;
-        let t = 0;
-        if (segLenSq > 0.0001) {
-          t = Math.max(0, Math.min(1, ((st.cx - camX) * dx + (st.cz - camZ) * dz) / segLenSq));
-        }
-        const distToRay = Math.hypot(st.cx - (camX + t * dx), st.cz - (camZ + t * dz));
-        const blocking = distToRay < 3.4 && t > 0.05 && t < 0.98 && (me.y < st.yTop - 0.3 && me.y >= st.yBottom - 1.0);
-        if (blocking) target = 0.24;
+    // Give each obstructing mesh its own temporary material clone. This avoids
+    // fading every tree/window that happens to share a source material.
+    for (const [obj, record] of Array.from(losFadedObjects.entries())) {
+      if (!hitsNow.has(obj)) {
+        obj.material = record.original;
+        record.clones.forEach(m => m.dispose && m.dispose());
+        losFadedObjects.delete(obj);
       }
+    }
+    for (const obj of hitsNow) {
+      let record = losFadedObjects.get(obj);
+      if (!record) {
+        const original = obj.material;
+        const clones = Array.isArray(original) ? original.map(m => m.clone()) : [original.clone()];
+        clones.forEach(m => { m.transparent = true; m.depthWrite = false; m.needsUpdate = true; });
+        obj.material = Array.isArray(original) ? clones : clones[0];
+        record = { original, clones };
+        losFadedObjects.set(obj, record);
+      }
+      record.clones.forEach(mat => {
+        if (mat && typeof mat.opacity === "number") mat.opacity += (0.16 - mat.opacity) * Math.min(1, dt * 18);
+      });
+    }
+    // Keep legacy stair-only occluders compatible with the camera-view fade.
+    // They are also ray-tested above when represented by mapGroup meshes.
+    for (const st of stairOccludeMats) {
+      const target = 1.0;
       for (const m of st.mats) {
+        if (hitsNow.has(m)) continue;
         m.transparent = true;
         m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
       }
