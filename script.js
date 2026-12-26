@@ -963,10 +963,10 @@
       for (let tIdx = 0; tIdx < 13; tIdx++) {
         let x = Math.floor(pRand(tIdx * 11.3 + 1) * 15) * 32 + 16;
         let y = Math.floor(pRand(tIdx * 17.9 + 2) * 15) * 32 + 16;
-        const isCyan = tIdx % 4 !== 0;
+        const isCyan = tIdx % 3 !== 0;
         const pts = [{ x, y }];
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.34)" : "rgba(56, 189, 248, 0.22)";
-        ng.lineWidth = tIdx % 4 === 0 ? 2.4 : 1.5;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.32)" : "rgba(251, 146, 60, 0.78)";
+        ng.lineWidth = isCyan ? 1.5 : 2.8;
         ng.beginPath();
         ng.moveTo(x, y);
         const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
@@ -1928,11 +1928,11 @@
       } else if (t.propStyle === "dream") {
         // Castle battlement parapet (crenellations / merlons) + cleanly inset corner turrets
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
-        const merlonH = 0.82, merlonW = 0.92, merlonD = 0.52;
+        const merlonH = 0.96, merlonW = 0.98, merlonD = 0.56;
         const cornerInsetX = Math.max(1.35, hw - 1.15);
         const cornerInsetZ = Math.max(1.35, hd - 1.15);
-        const spanX = Math.max(2.0, cornerInsetX * 2 - 1.4);
-        const countX = Math.max(2, Math.floor(spanX / 2.2));
+        const spanX = Math.max(2.0, cornerInsetX * 2 - 0.9);
+        const countX = Math.max(3, Math.floor(spanX / 1.45));
         for (let i = 0; i < countX; i++) {
           const mx = countX === 1 ? x : (x - spanX * 0.5 + (i / (countX - 1)) * spanX);
           const mN = new THREE.Mesh(new THREE.BoxGeometry(merlonW, merlonH, merlonD), merlonMat);
@@ -1942,8 +1942,8 @@
           mN.castShadow = mS.castShadow = true;
           mapGroup.add(mN, mS);
         }
-        const spanZ = Math.max(2.0, cornerInsetZ * 2 - 1.4);
-        const countZ = Math.max(2, Math.floor(spanZ / 2.2));
+        const spanZ = Math.max(2.0, cornerInsetZ * 2 - 0.9);
+        const countZ = Math.max(3, Math.floor(spanZ / 1.45));
         for (let i = 0; i < countZ; i++) {
           const mz = countZ === 1 ? z : (z - spanZ * 0.5 + (i / (countZ - 1)) * spanZ);
           const mW = new THREE.Mesh(new THREE.BoxGeometry(merlonD, merlonH, merlonW), merlonMat);
@@ -1965,29 +1965,23 @@
           plinth.castShadow = turret.castShadow = cap.castShadow = true;
           mapGroup.add(plinth, turret, cap);
         });
-        // Stepped castle turrets & anchored boulder clusters on Dream Realm rooftops
-        const boulderMat = new THREE.MeshStandardMaterial({ color: 0xd8b4fe, roughness: 0.72, metalness: 0.08 });
-        const battlementStone = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.65, metalness: 0.12 });
-        [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz], idx) => {
+        // Stepped castle turrets & extra crenellated merlons on Dream Realm rooftops (boulders removed)
+        const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12 });
+        [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
           const tx = x + sx * cornerInsetX;
           const tz = z + sz * cornerInsetZ;
           const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.78, 7), hTrimMat);
           spire.position.set(tx, roofDeckY + 2.78, tz);
           spire.castShadow = true;
           mapGroup.add(spire);
-          for (let b = 0; b < 3; b++) {
-            const ang = (idx * 1.57) + b * 0.85;
-            const rad = 0.48 + (b % 2) * 0.28;
-            const bMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), b === 2 ? battlementStone : boulderMat);
-            bMesh.scale.set(1.25, 0.76, 1.05);
-            bMesh.position.set(
-              tx - sx * (0.48 + b * 0.28),
-              roofDeckY + rad * 0.42,
-              tz + Math.sin(ang) * 0.42
-            );
-            bMesh.castShadow = bMesh.receiveShadow = true;
-            mapGroup.add(bMesh);
-          }
+          // Flank merlons tucked beside each turret for a richer castle silhouette
+          const flankX = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.92, 0.52), merlonAccentMat);
+          flankX.position.set(tx - sx * 0.88, roofDeckY + 0.46, tz);
+          flankX.castShadow = flankX.receiveShadow = true;
+          const flankZ = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.92, 0.72), merlonAccentMat);
+          flankZ.position.set(tx, roofDeckY + 0.46, tz - sz * 0.88);
+          flankZ.castShadow = flankZ.receiveShadow = true;
+          mapGroup.add(flankX, flankZ);
         });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
