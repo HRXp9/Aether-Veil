@@ -944,26 +944,31 @@
         g.fill();
       }
     } else if (style === "neon") {
-      // Base cyber deck panels
-      g.fillStyle = "rgba(15, 23, 42, 0.22)";
+      // High-contrast cyber deck panels
+      g.fillStyle = "rgba(15, 23, 42, 0.42)";
       for (let px = 0; px < 256; px += 64) {
         for (let py = 0; py < 256; py += 64) {
           g.fillRect(px + 3, py + 3, 58, 58);
+          g.strokeStyle = "rgba(56, 189, 248, 0.25)";
+          g.lineWidth = 1;
+          g.strokeRect(px + 7, py + 7, 50, 50);
         }
       }
-      // Primary & secondary grid lines
-      g.strokeStyle = "rgba(56, 189, 248, 0.30)"; g.lineWidth = 2;
+      // Crisp primary & secondary grid lines
+      g.strokeStyle = "rgba(56, 189, 248, 0.58)"; g.lineWidth = 2.6;
       for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      g.strokeStyle = "rgba(34, 211, 238, 0.14)"; g.lineWidth = 1;
+      g.strokeStyle = "rgba(34, 211, 238, 0.28)"; g.lineWidth = 1.2;
       for (let i = 0; i <= 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      // Circuit traces & corner nodes
-      g.strokeStyle = "rgba(129, 140, 248, 0.36)"; g.lineWidth = 1.6;
-      for (let c = 0; c < 12; c++) {
-        const bx = (c * 53) % 192 + 16;
-        const by = (c * 89) % 192 + 16;
-        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 24, by); g.lineTo(bx + 32, by + 12); g.stroke();
-        g.fillStyle = "rgba(34, 211, 238, 0.55)";
-        g.beginPath(); g.arc(bx, by, 2.5, 0, Math.PI * 2); g.fill();
+      // Bold glowing circuit traces & junction nodes
+      for (let c = 0; c < 18; c++) {
+        const bx = (c * 53) % 192 + 12;
+        const by = (c * 89) % 192 + 12;
+        g.strokeStyle = c % 2 === 0 ? "rgba(34, 211, 238, 0.72)" : "rgba(129, 140, 248, 0.68)";
+        g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 26, by); g.lineTo(bx + 36, by + 14); g.lineTo(bx + 54, by + 14); g.stroke();
+        g.fillStyle = "rgba(103, 232, 249, 0.92)";
+        g.beginPath(); g.arc(bx, by, 3.2, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(bx + 54, by + 14, 2.6, 0, Math.PI * 2); g.fill();
       }
     } else {
       // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
@@ -2133,14 +2138,27 @@
     const eyeShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.58 });
 
-    // Tapered cartoon legs + rounded boots
-    const legGeo = new THREE.CapsuleGeometry(0.13, 0.42, 6, 10);
-    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.23, 0.38, 0); legL.castShadow = true; g.add(legL);
-    const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.23, 0.38, 0); legR.castShadow = true; g.add(legR);
-    const bootL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bootMat); bootL.scale.set(1.0, 0.72, 1.35); bootL.position.set(0, -0.28, 0.06); legL.add(bootL);
-    const bootR = bootL.clone(); legR.add(bootR);
-    g.userData.legL = legL;
-    g.userData.legR = legR;
+    // Articulated legs with hip & knee joints + rounded boots
+    const makeLeg = (sx) => {
+      const hip = new THREE.Group();
+      hip.position.set(sx * 0.23, 0.74, 0);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.22, 6, 10), legMat);
+      thigh.position.y = -0.18; thigh.castShadow = true; hip.add(thigh);
+      const knee = new THREE.Group();
+      knee.position.set(0, -0.34, 0);
+      const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.115, 8, 8), bootMat);
+      knee.add(kneeJoint);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.20, 6, 10), legMat);
+      shin.position.y = -0.16; shin.castShadow = true; knee.add(shin);
+      const boot = new THREE.Mesh(new THREE.SphereGeometry(0.155, 8, 8), bootMat);
+      boot.scale.set(1.0, 0.70, 1.35); boot.position.set(0, -0.32, 0.07); knee.add(boot);
+      hip.add(knee);
+      return { hip, knee };
+    };
+    const legLO = makeLeg(-1); const legRO = makeLeg(1);
+    g.add(legLO.hip, legRO.hip);
+    g.userData.legL = legLO.hip; g.userData.legR = legRO.hip;
+    g.userData.kneeL = legLO.knee; g.userData.kneeR = legRO.knee;
 
     // Rounded torso + collar scarf + flowing cape
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.52, 8, 12), armorMat);
@@ -2153,18 +2171,29 @@
     const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.02, 2, 3), capeMat);
     cape.position.set(0, 1.15, -0.44); cape.rotation.x = 0.22; cape.castShadow = true; g.add(cape);
 
-    // Articulated cartoon arms + rounded mittens/hands
-    const armGeo = new THREE.CapsuleGeometry(0.11, 0.36, 6, 8);
-    const handGeo = new THREE.SphereGeometry(0.15, 10, 10);
-    const armL = new THREE.Group(); armL.position.set(-0.62, 1.54, 0);
-    const armLMesh = new THREE.Mesh(armGeo, armorMat); armLMesh.position.y = -0.24; armLMesh.castShadow = true; armL.add(armLMesh);
-    const handL = new THREE.Mesh(handGeo, skinMat); handL.position.y = -0.52; handL.castShadow = true; armL.add(handL);
-    const armR = new THREE.Group(); armR.position.set(0.62, 1.54, 0);
-    const armRMesh = new THREE.Mesh(armGeo, armorMat); armRMesh.position.y = -0.24; armRMesh.castShadow = true; armR.add(armRMesh);
-    const handR = new THREE.Mesh(handGeo, skinMat); handR.position.y = -0.52; handR.castShadow = true; armR.add(handR);
-    g.add(armL); g.add(armR);
-    g.userData.armL = armL;
-    g.userData.armR = armR;
+    // Articulated arms with shoulder & elbow joints + rounded hands
+    const makeArm = (sx) => {
+      const sh = new THREE.Group();
+      sh.position.set(sx * 0.62, 1.54, 0);
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), trimMat);
+      sh.add(pad);
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.20, 6, 8), armorMat);
+      upper.position.y = -0.17; upper.castShadow = true; sh.add(upper);
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -0.32, 0);
+      const elJoint = new THREE.Mesh(new THREE.SphereGeometry(0.088, 8, 8), trimMat);
+      elbow.add(elJoint);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.18, 6, 8), armorMat);
+      forearm.position.y = -0.14; forearm.castShadow = true; elbow.add(forearm);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 10), skinMat);
+      hand.position.y = -0.28; hand.castShadow = true; elbow.add(hand);
+      sh.add(elbow);
+      return { sh, elbow };
+    };
+    const armLO = makeArm(-1); const armRO = makeArm(1);
+    g.add(armLO.sh, armRO.sh);
+    g.userData.armL = armLO.sh; g.userData.armR = armRO.sh;
+    g.userData.elbowL = armLO.elbow; g.userData.elbowR = armRO.elbow;
 
     // Sculpted cartoon head (slightly larger chibi proportions) + ears + expressive eyes + blush + hair tuft
     const headGroup = new THREE.Group();
@@ -3392,15 +3421,12 @@
   }
 
     function isFlyerBlocked(x, z, pad = 1.25) {
-    // Check world bounds
     if (Math.abs(x) > WORLD.halfW - 2.0 || Math.abs(z) > WORLD.halfD - 2.0) return true;
-    // Check towers (full height cylinder/box obstacle)
     if (typeof currentThemeTowers !== "undefined" && currentThemeTowers && currentThemeTowers.length) {
       for (const tw of currentThemeTowers) {
         if (Math.abs(x - tw.x) < tw.w * 0.5 + pad && Math.abs(z - tw.z) < tw.d * 0.5 + pad) return true;
       }
     }
-    // Check houses: allow entry ONLY if a door near (x, z) is currently open
     if (houseZones && houseZones.length) {
       for (const h of houseZones) {
         if (x >= h.minX - pad && x <= h.maxX + pad && z >= h.minZ - pad && z <= h.maxZ + pad) {
@@ -3412,22 +3438,56 @@
     return false;
   }
 
+  function escapeFlyerPos(x, z, pad = 1.2) {
+    let ox = Math.max(-(WORLD.halfW - 2.5), Math.min(WORLD.halfW - 2.5, x));
+    let oz = Math.max(-(WORLD.halfD - 2.5), Math.min(WORLD.halfD - 2.5, z));
+    const pushOutRect = (minX, maxX, minZ, maxZ) => {
+      if (ox >= minX - pad && ox <= maxX + pad && oz >= minZ - pad && oz <= maxZ + pad) {
+        const dl = Math.abs(ox - (minX - pad));
+        const dr = Math.abs((maxX + pad) - ox);
+        const dt = Math.abs(oz - (minZ - pad));
+        const db = Math.abs((maxZ + pad) - oz);
+        const m = Math.min(dl, dr, dt, db);
+        if (m === dl) ox = minX - pad - 0.35;
+        else if (m === dr) ox = maxX + pad + 0.35;
+        else if (m === dt) oz = minZ - pad - 0.35;
+        else oz = maxZ + pad + 0.35;
+      }
+    };
+    if (houseZones && houseZones.length) {
+      for (const h of houseZones) pushOutRect(h.minX, h.maxX, h.minZ, h.maxZ);
+    }
+    if (typeof currentThemeTowers !== "undefined" && currentThemeTowers && currentThemeTowers.length) {
+      for (const tw of currentThemeTowers) {
+        pushOutRect(tw.x - tw.w * 0.5, tw.x + tw.w * 0.5, tw.z - tw.d * 0.5, tw.z + tw.d * 0.5);
+      }
+    }
+    return { x: ox, z: oz };
+  }
+
   function navigateFlyer(entry, desiredX, desiredZ, dt, time) {
     const cur = entry.group.position;
     let tx = desiredX, tz = desiredZ;
-    // If desired waypoint is inside an obstacle, gently steer around it using candidate headings
-    if (isFlyerBlocked(tx, tz, 1.35)) {
+
+    // If flyer is ever inside a house/tower/rooftop footprint, smoothly escape outward
+    if (isFlyerBlocked(cur.x, cur.z, 0.7)) {
+      const esc = escapeFlyerPos(cur.x, cur.z, 1.35);
+      entry.bx = esc.x + (Math.random() - 0.5) * 4;
+      entry.bz = esc.z + (Math.random() - 0.5) * 4;
+      tx = esc.x;
+      tz = esc.z;
+    } else if (isFlyerBlocked(tx, tz, 1.25)) {
       const baseAngle = Math.atan2(desiredZ - cur.z, desiredX - cur.x);
       let picked = null;
       const offsets = [0.55, -0.55, 1.05, -1.05, 1.65, -1.65, Math.PI];
       for (const off of offsets) {
         const ang = baseAngle + off;
-        const cx = cur.x + Math.cos(ang) * 3.2;
-        const cz = cur.z + Math.sin(ang) * 3.2;
-        if (!isFlyerBlocked(cx, cz, 1.25)) {
+        const cx = cur.x + Math.cos(ang) * 3.8;
+        const cz = cur.z + Math.sin(ang) * 3.8;
+        if (!isFlyerBlocked(cx, cz, 1.15)) {
           picked = { x: cx, z: cz };
-          entry.bx = cx * 0.5 + entry.bx * 0.5;
-          entry.bz = cz * 0.5 + entry.bz * 0.5;
+          entry.bx = cx * 0.65 + entry.bx * 0.35;
+          entry.bz = cz * 0.65 + entry.bz * 0.35;
           break;
         }
       }
@@ -3435,19 +3495,25 @@
         tx = picked.x;
         tz = picked.z;
       } else {
-        // Softly drift back toward arena center so flyers never get stuck
-        tx = cur.x * 0.7;
-        tz = cur.z * 0.7;
+        const esc = escapeFlyerPos(cur.x, cur.z, 1.5);
+        tx = esc.x;
+        tz = esc.z;
       }
     }
-    // Smooth steering interpolation (zero teleporting)
-    const blend = Math.min(1, dt * 3.4);
+
+    // 3D vertical wandering (random smooth up/down altitude changes)
+    if (typeof entry.targetY !== "number" || typeof entry.nextYAt !== "number" || time >= entry.nextYAt) {
+      entry.targetY = 2.0 + Math.random() * 5.8;
+      entry.nextYAt = time + 2.2 + Math.random() * 3.4;
+    }
+    const yBlend = Math.min(1, dt * 1.45);
+    const waveY = Math.sin(time * 1.7 + entry.phase) * 0.55 + Math.cos(time * 0.85 + entry.phase * 1.3) * 0.25;
+    const ny = Math.max(1.6, Math.min(8.6, cur.y + ((entry.targetY + waveY) - cur.y) * yBlend));
+
+    const blend = Math.min(1, dt * 3.6);
     const nx = cur.x + (tx - cur.x) * blend;
     const nz = cur.z + (tz - cur.z) * blend;
-    if (!isFlyerBlocked(nx, nz, 0.9)) {
-      return { x: nx, z: nz };
-    }
-    return { x: cur.x, z: cur.z };
+    return { x: nx, y: ny, z: nz };
   }
 function updateEnvironmentAnimations(dt) {
     const t = state.time;
@@ -3464,7 +3530,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
         const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
         const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-        const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
+        const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, drPos.y, drPos.z);
         if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
         dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
       }
@@ -3475,7 +3541,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
         const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
         const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-        const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
+        const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, btPos.y, btPos.z);
         if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 20 + bt.phase) * 0.9;
         bt.wL.rotation.z = -flap;
@@ -3488,7 +3554,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = bf.bx + Math.sin(tt * 0.7) * bf.radius;
         const nz = bf.bz + Math.cos(tt * 0.5) * bf.radius;
         const dx = nx - bf.group.position.x, dz = nz - bf.group.position.z;
-        const bfPos = navigateFlyer(bf, nx, nz, dt, state.time); bf.group.position.set(bfPos.x, bf.by + Math.sin(tt * 1.8) * 0.45, bfPos.z);
+        const bfPos = navigateFlyer(bf, nx, nz, dt, state.time); bf.group.position.set(bfPos.x, bfPos.y, bfPos.z);
         if (Math.hypot(dx, dz) > 0.001) bf.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 16 + bf.phase) * 0.85;
         bf.wL.rotation.z = -flap;
@@ -3995,9 +4061,13 @@ function updateEnvironmentAnimations(dt) {
             const swing = Math.sin(phase) * Math.min(0.85, moveSpd * 0.08);
             mesh.userData.legL.rotation.x = swing;
             mesh.userData.legR.rotation.x = -swing;
+            if (mesh.userData.kneeL) mesh.userData.kneeL.rotation.x = Math.max(0, -swing * 0.85);
+            if (mesh.userData.kneeR) mesh.userData.kneeR.rotation.x = Math.max(0, swing * 0.85);
             if (mesh.userData.armL && mesh.userData.armR) {
               mesh.userData.armL.rotation.x = -swing * 0.9;
               mesh.userData.armR.rotation.x = swing * 0.9;
+              if (mesh.userData.elbowL) mesh.userData.elbowL.rotation.x = -0.35 - Math.abs(Math.sin(phase)) * 0.45;
+              if (mesh.userData.elbowR) mesh.userData.elbowR.rotation.x = -0.35 - Math.abs(Math.cos(phase)) * 0.45;
               mesh.userData.armL.position.y = 1.56 + Math.abs(Math.sin(phase)) * 0.07;
               mesh.userData.armR.position.y = 1.56 + Math.abs(Math.sin(phase)) * 0.07;
             }
@@ -4005,9 +4075,13 @@ function updateEnvironmentAnimations(dt) {
           } else {
             mesh.userData.legL.rotation.x *= 0.8;
             mesh.userData.legR.rotation.x *= 0.8;
+            if (mesh.userData.kneeL) mesh.userData.kneeL.rotation.x *= 0.8;
+            if (mesh.userData.kneeR) mesh.userData.kneeR.rotation.x *= 0.8;
             if (mesh.userData.armL && mesh.userData.armR) {
               mesh.userData.armL.rotation.x *= 0.8;
               mesh.userData.armR.rotation.x *= 0.8;
+              if (mesh.userData.elbowL) mesh.userData.elbowL.rotation.x *= 0.8;
+              if (mesh.userData.elbowR) mesh.userData.elbowR.rotation.x *= 0.8;
               mesh.userData.armL.position.y = 1.56;
               mesh.userData.armR.position.y = 1.56;
             }
@@ -4793,7 +4867,7 @@ function updateEnvironmentAnimations(dt) {
             const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
             const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
             const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-            const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
+            const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, btPos.y, btPos.z);
             if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
             const flap = Math.sin(state.time * 20 + bt.phase) * 0.9;
             bt.wL.rotation.z = -flap;
@@ -4806,7 +4880,7 @@ function updateEnvironmentAnimations(dt) {
             const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
             const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
             const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-            const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
+            const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, drPos.y, drPos.z);
             if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
             dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
           }
