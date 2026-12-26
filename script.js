@@ -1533,11 +1533,11 @@
     }
     const floorMat = new THREE.MeshStandardMaterial({
       map: makeFloorTexture(t.groundHex, t.propStyle),
-      roughness: isNeonFloor ? 0.76 : 0.78,
-      metalness: isNeonFloor ? 0.12 : 0.0,
+      roughness: isNeonFloor ? 0.86 : 0.78,
+      metalness: isNeonFloor ? 0.05 : 0.0,
       emissive: isNeonFloor ? 0x38bdf8 : 0x000000,
       emissiveMap: neonEmissiveTex,
-      emissiveIntensity: isNeonFloor ? 0.085 : 0.0
+      emissiveIntensity: isNeonFloor ? 0.032 : 0.0
     });
     window._activeFloorMat = isNeonFloor ? floorMat : null;
     const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
@@ -1772,9 +1772,12 @@
       return tex;
     }
     const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
+    const cabinLogTex = t.propStyle === "manor" ? makeDreamBrickTexture("#3d291e", "#1d120c", 1, 1) : null;
     const houseMat = t.propStyle === "dream"
       ? new THREE.MeshStandardMaterial({ map: dreamBrickTex, bumpMap: dreamBrickTex, bumpScale: 0.08, roughness: 0.72, transparent: true, opacity: 1 })
-      : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
+      : (t.propStyle === "manor"
+        ? new THREE.MeshStandardMaterial({ map: cabinLogTex, bumpMap: cabinLogTex, bumpScale: 0.14, roughness: 0.90, transparent: true, opacity: 1 })
+        : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 }));
     const roofMat = new THREE.MeshStandardMaterial({ color: t.roofHex, roughness: 0.65, transparent: true, opacity: 1 });
     const doorMat = new THREE.MeshStandardMaterial({ color: t.doorHex, roughness: 0.65 });
     const bridgeMat = new THREE.MeshStandardMaterial({ color: t.bridgeColor, roughness: 0.7 });
@@ -1782,13 +1785,13 @@
 
     function addWall(x, z, w, d, yBase, h, mat, blocksLOS = true) {
       const mMat = mat.clone();
-      if (t.propStyle === "dream" && mMat.map) {
+      if ((t.propStyle === "dream" || t.propStyle === "manor") && mMat.map) {
         const wallTex = mMat.map.clone();
         wallTex.needsUpdate = true;
         wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
         const horizSpan = w >= d ? w : d;
-        const tileW = 4.0;
-        const tileH = 3.2;
+        const tileW = t.propStyle === "manor" ? 3.2 : 4.0;
+        const tileH = t.propStyle === "manor" ? 1.4 : 3.2;
         wallTex.repeat.set(Math.max(1, Math.round(horizSpan / tileW)), Math.max(1, Math.round(h / tileH)));
         mMat.map = wallTex;
         mMat.bumpMap = wallTex;
@@ -1929,15 +1932,47 @@
         });
       };
       if (t.propStyle === "manor") {
-        // Gothic brick chimney + pitched ridge cap
-        const chimMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.92 });
+        // Scary cabin style: saddle-notched log corners, pitched timber roof, front porch overhang & stone chimney
+        const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
+        const shingleMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.94, transparent: true, opacity: 1 });
+        const logCount = Math.max(4, Math.floor(topH / 0.82));
+        for (let li = 0; li < logCount; li++) {
+          const ly = 0.42 + li * 0.82;
+          [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
+            const notch = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.35, 6), logMat);
+            notch.rotation.z = Math.PI / 2;
+            notch.position.set(x + sx * (hw + 0.16), ly, z + sz * hd);
+            notch.castShadow = true;
+            mapGroup.add(notch);
+          });
+        }
+        const gablePeakH = Math.min(2.6, Math.max(1.5, Math.min(w, d) * 0.22));
+        const roofRidge = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, gablePeakH, 4), shingleMat);
+        roofRidge.rotation.y = Math.PI / 4;
+        roofRidge.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        roofRidge.position.set(x, roofDeckY + gablePeakH * 0.46, z);
+        roofRidge.castShadow = true; roofRidge.receiveShadow = true;
+        mapGroup.add(roofRidge);
+        // Cabin porch eave overhang along south edge + support posts
+        const porchEave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.24, 1.65), shingleMat);
+        porchEave.position.set(x, storeyH - 0.12, z + hd + 0.78);
+        porchEave.castShadow = true;
+        mapGroup.add(porchEave);
+        [-hw * 0.78, hw * 0.78].forEach(px => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, storeyH - 0.12, 6), logMat);
+          post.position.set(x + px, (storeyH - 0.12) * 0.5, z + hd + 1.42);
+          post.castShadow = true;
+          mapGroup.add(post);
+        });
+        // Weathered stone chimney
+        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95 });
         const cx = x + hw * 0.48, cz = z - hd * 0.32;
-        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 1.3), chimMat);
-        chim.position.set(cx, topH + 1.15, cz); chim.castShadow = true;
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 1.56), hTrimMat);
-        cap.position.set(cx, topH + 2.32, cz);
+        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.5, 1.35), chimMat);
+        chim.position.set(cx, topH + 1.35, cz); chim.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.26, 1.62), logMat);
+        cap.position.set(cx, topH + 2.65, cz);
         mapGroup.add(chim, cap);
-        addRoofCollider(cx, cz, 1.56, 1.56, 2.0);
+        addRoofCollider(cx, cz, 1.62, 1.62, 2.2);
       } else if (t.propStyle === "dream") {
         // Seamless castle battlement parapet + corner turrets merged along the same perimeter
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
@@ -3965,9 +4000,9 @@ function updateEnvironmentAnimations(dt) {
               const falloff = 1 - s / steps;
               const useOrangePulse = !tr.isCyan;
               ctx.strokeStyle = isHalo
-                ? (useOrangePulse ? `rgba(249, 115, 22, ${(falloff * 0.42).toFixed(2)})` : `rgba(34, 211, 238, ${(falloff * 0.42).toFixed(2)})`)
-                : (useOrangePulse ? `rgba(253, 186, 116, ${(falloff * 0.88).toFixed(2)})` : `rgba(224, 242, 254, ${(falloff * 0.95).toFixed(2)})`);
-              ctx.lineWidth = isHalo ? (useOrangePulse ? Math.max(5.0, 9.0 * falloff) : Math.max(4.8, 8.8 * falloff)) : (useOrangePulse ? Math.max(2.0, 3.4 * falloff) : Math.max(1.8, 3.2 * falloff));
+                ? (useOrangePulse ? `rgba(249, 115, 22, ${(falloff * 0.16).toFixed(2)})` : `rgba(34, 211, 238, ${(falloff * 0.16).toFixed(2)})`)
+                : (useOrangePulse ? `rgba(253, 186, 116, ${(falloff * 0.36).toFixed(2)})` : `rgba(224, 242, 254, ${(falloff * 0.38).toFixed(2)})`);
+              ctx.lineWidth = isHalo ? (useOrangePulse ? Math.max(3.0, 5.2 * falloff) : Math.max(2.8, 5.0 * falloff)) : (useOrangePulse ? Math.max(1.2, 2.0 * falloff) : Math.max(1.1, 1.9 * falloff));
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
