@@ -1048,3 +1048,28 @@ html, body, #app, #lobby-screen, #game-screen {
   align-items: center !important;
   flex-shrink: 0 !important;
 }
+
+
+/* v134: Compact brand lockup pinned to the true top-left of the lobby. */
+#lobby-screen .lobby-top {
+  position: relative !important;
+  padding: max(8px, env(safe-area-inset-top, 0px)) 14px 4px !important;
+  align-items: flex-start !important;
+}
+#lobby-screen .crest-title {
+  position: absolute !important;
+  top: max(8px, env(safe-area-inset-top, 0px)) !important;
+  left: max(14px, env(safe-area-inset-left, 0px)) !important;
+  z-index: 170 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+#lobby-screen .crest-emblem { width: 34px; height: 34px; }
+#lobby-screen .crest-title h1 { font-size: clamp(16px, 2vw, 22px) !important; line-height: 1 !important; }
+#lobby-screen .lobby-toolbar {
+  width: 100% !important;
+  margin-top: 42px !important;
+  justify-content: flex-start !important;
+}

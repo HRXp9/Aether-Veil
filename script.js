@@ -1799,7 +1799,7 @@
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mMat);
       m.position.set(x, yBase + h * 0.5, z); m.castShadow = true; m.receiveShadow = true; mapGroup.add(m);
       wallColliders.push({ minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, minY: yBase, topY: yBase + h, blocksLOS });
-      occluders.push({ cx: x, cz: z, mats: [mMat], topY: yBase + h, radius: Math.max(w, d) * 0.65 + 4 });
+      occluders.push({ cx: x, cz: z, minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, mats: [mMat], topY: yBase + h, radius: Math.max(w, d) * 0.42 });
     }
 
     t.bridges.forEach(b => {
@@ -1965,12 +1965,12 @@
         const maxDim = Math.max(w, d);
         const hutRadius = maxDim * 0.78;
         const hutPeakH = Math.min(3.2, Math.max(1.9, Math.min(w, d) * 0.26));
-        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(hutRadius, hutPeakH, 12), thatchMat);
+        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(hutRadius, hutPeakH, 4), thatchMat);
         hutRoof.scale.set(w / maxDim, 1, d / maxDim);
         hutRoof.position.set(x, roofDeckY + hutPeakH * 0.48, z);
         hutRoof.castShadow = true; hutRoof.receiveShadow = true;
         mapGroup.add(hutRoof);
-        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.99, hutRadius * 1.05, 0.34, 12), shingleMat);
+        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.99, hutRadius * 1.05, 0.34, 4), shingleMat);
         hutRim.scale.set(w / maxDim, 1, d / maxDim);
         hutRim.position.set(x, roofDeckY + 0.08, z);
         hutRim.castShadow = true; hutRim.receiveShadow = true;
@@ -4276,11 +4276,14 @@ function updateEnvironmentAnimations(dt) {
         const closestX = camX + t * dx;
         const closestZ = camZ + t * dz;
         const distToRay = Math.hypot(o.cx - closestX, o.cz - closestZ);
-        const occRadius = Math.max(2.6, (o.radius || 5) * 0.52);
-        const inFrontOfPlayer = t > 0.05 && t < 0.98;
-        const heightBlocks = (me.y + 1.8) < (o.topY || 12) && camY > (me.y + 0.5);
-        const underDeck = o.isDeck && me.y < (o.topY - 0.15) && me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
-        if (underDeck || (distToRay < occRadius && inFrontOfPlayer && heightBlocks)) {
+        const occRadius = Math.max(1.35, (o.radius || 4) * 0.42);
+        const inFrontOfPlayer = t > 0.10 && t < 0.90;
+        const playerAboveOccluder = me.y > (o.topY || 12) + 0.35;
+        const heightBlocks = !playerAboveOccluder && (me.y + 1.65) < (o.topY || 12) && camY > (me.y + 0.35);
+        const insideDeckFootprint = o.minX !== undefined && me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
+        const underDeck = o.isDeck && insideDeckFootprint && me.y < (o.topY - 0.75);
+        const withinWallFootprint = o.minX !== undefined && closestX >= o.minX - 0.8 && closestX <= o.maxX + 0.8 && closestZ >= o.minZ - 0.8 && closestZ <= o.maxZ + 0.8;
+        if (underDeck || (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks)) {
           target = 0.18;
         }
       }
@@ -4339,8 +4342,13 @@ function updateEnvironmentAnimations(dt) {
         continue;
       }
       const hw = d.isHoriz ? d.width * 0.45 : 0.65, hd = d.isHoriz ? 0.65 : d.width * 0.45;
-      if (p.x > d.x - hw - PLAYER_RADIUS * 0.65 && p.x < d.x + hw + PLAYER_RADIUS * 0.65 && p.z > d.z - hd - PLAYER_RADIUS * 0.65 && p.z < d.z + hd + PLAYER_RADIUS * 0.65) {
-        p.x = prevX; p.z = prevZ;
+      const doorMinX = d.x - hw - PLAYER_RADIUS * 0.35, doorMaxX = d.x + hw + PLAYER_RADIUS * 0.35;
+      const doorMinZ = d.z - hd - PLAYER_RADIUS * 0.35, doorMaxZ = d.z + hd + PLAYER_RADIUS * 0.35;
+      if (p.x > doorMinX && p.x < doorMaxX && p.z > doorMinZ && p.z < doorMaxZ) {
+        const pushX = Math.min(Math.abs(p.x - doorMinX), Math.abs(doorMaxX - p.x));
+        const pushZ = Math.min(Math.abs(p.z - doorMinZ), Math.abs(doorMaxZ - p.z));
+        if (pushX < pushZ) p.x = p.x < d.x ? doorMinX : doorMaxX;
+        else p.z = p.z < d.z ? doorMinZ : doorMaxZ;
       }
     }
   }
