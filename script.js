@@ -1876,11 +1876,24 @@
         pil.position.set(x + sx * hw, topH * 0.5, z + sz * hd);
         mapGroup.add(pil);
       });
-      // Base trim plinth along exterior sides
-      const fTrimN = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, 0.22), hDarkMat);
-      fTrimN.position.set(x, 0.21, z - hd - 0.12);
-      const fTrimS = fTrimN.clone(); fTrimS.position.set(x, 0.21, z + hd + 0.12);
-      mapGroup.add(fTrimN, fTrimS);
+      // Base trim plinth along exterior sides (split around doorways so no raised block crosses the threshold)
+      const addTrimAlongX = (sideName, tz) => {
+        if (!has(sideName)) {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.42, 0.22), hDarkMat);
+          trim.position.set(x, 0.21, tz);
+          mapGroup.add(trim);
+        } else {
+          const segW = Math.max(0.2, (w + 0.25 - doorGap) * 0.5);
+          const offset = doorGap * 0.5 + segW * 0.5;
+          const trimL = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.42, 0.22), hDarkMat);
+          trimL.position.set(x - offset, 0.21, tz);
+          const trimR = trimL.clone();
+          trimR.position.set(x + offset, 0.21, tz);
+          mapGroup.add(trimL, trimR);
+        }
+      };
+      addTrimAlongX("north", z - hd - 0.12);
+      addTrimAlongX("south", z + hd + 0.12);
       // Glowing upper-storey or side windows
       const addFramedWindow = (wx, wy, wz, rotY) => {
         const wg = new THREE.Group();
@@ -2020,33 +2033,51 @@
           pBack.position.z = z - pkgD * 0.5 - 0.16;
           chipGroup.add(pFront, pBack);
         }
-        // Rooftop etched circuit traces, corner vias & subtle amber/cyan bus accents
-        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.65, roughness: 0.3, metalness: 0.7 });
-        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.6 });
-        const armReach = Math.min(hw * 0.78, hd * 0.78, 7.5);
-        const traceSpecs = [
-          // North & South main bus lines + doglegs
-          [pkgW * 0.24, 0.04, armReach - pkgD * 0.5, x + pkgW * 0.24, roofDeckY + 0.03, z + pkgD * 0.5 + (armReach - pkgD * 0.5) * 0.5, traceCyanMat],
-          [pkgW * 0.24, 0.04, armReach - pkgD * 0.5, x - pkgW * 0.24, roofDeckY + 0.03, z - pkgD * 0.5 - (armReach - pkgD * 0.5) * 0.5, traceCyanMat],
-          // East & West amber telemetry buses
-          [armReach - pkgW * 0.5, 0.04, pkgD * 0.22, x + pkgW * 0.5 + (armReach - pkgW * 0.5) * 0.5, roofDeckY + 0.03, z - pkgD * 0.22, traceAmberMat],
-          [armReach - pkgW * 0.5, 0.04, pkgD * 0.22, x - pkgW * 0.5 - (armReach - pkgW * 0.5) * 0.5, roofDeckY + 0.03, z + pkgD * 0.22, traceAmberMat],
-        ];
-        traceSpecs.forEach(([tw, th, td, tx, ty, tz, mat]) => {
-          if (tw > 0.2 && td > 0.2) {
-            const trMesh = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), mat);
-            trMesh.position.set(tx, ty, tz);
-            chipGroup.add(trMesh);
-          }
+        // Rooftop thin etched circuit lines radiating from the chipset with 90-degree doglegs
+        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.7 });
+        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.65, roughness: 0.3, metalness: 0.6 });
+        const lineW = 0.08, lineH = 0.025, lineY = roofDeckY + 0.02;
+        const reachZ = Math.max(0.6, Math.min(hd * 0.82, 7.8) - pkgD * 0.5);
+        const reachX = Math.max(0.6, Math.min(hw * 0.82, 7.8) - pkgW * 0.5);
+        const addLineSeg = (sx, sz, ex, ez, mat) => {
+          const dx = ex - sx, dz = ez - sz;
+          const len = Math.max(Math.abs(dx), Math.abs(dz));
+          if (len < 0.05) return;
+          const isX = Math.abs(dx) >= Math.abs(dz);
+          const geo = isX
+            ? new THREE.BoxGeometry(len + lineW, lineH, lineW)
+            : new THREE.BoxGeometry(lineW, lineH, len + lineW);
+          const seg = new THREE.Mesh(geo, mat);
+          seg.position.set((sx + ex) * 0.5, lineY, (sz + ez) * 0.5);
+          chipGroup.add(seg);
+        };
+        // Parallel cyan & amber circuit traces along North & South
+        [-0.28, 0, 0.28].forEach((frac, ti) => {
+          const mat = ti === 1 ? traceAmberMat : traceCyanMat;
+          const ox = x + pkgW * frac;
+          const jog = (ti - 1) * 0.55;
+          const zStartS = z + pkgD * 0.5, zMidS = zStartS + reachZ * 0.5, zEndS = zStartS + reachZ;
+          addLineSeg(ox, zStartS, ox, zMidS, mat);
+          addLineSeg(ox, zMidS, ox + jog, zMidS, mat);
+          addLineSeg(ox + jog, zMidS, ox + jog, zEndS, mat);
+          const zStartN = z - pkgD * 0.5, zMidN = zStartN - reachZ * 0.5, zEndN = zStartN - reachZ;
+          addLineSeg(ox, zStartN, ox, zMidN, mat);
+          addLineSeg(ox, zMidN, ox - jog, zMidN, mat);
+          addLineSeg(ox - jog, zMidN, ox - jog, zEndN, mat);
         });
-        // Cross-bars & via pads around the rooftop chipset
-        const viaGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.06, 8);
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz], vIdx) => {
-          const vx = x + sx * Math.min(hw * 0.62, pkgW * 0.72);
-          const vz = z + sz * Math.min(hd * 0.62, pkgD * 0.72);
-          const via = new THREE.Mesh(viaGeo, vIdx % 2 === 0 ? traceCyanMat : traceAmberMat);
-          via.position.set(vx, roofDeckY + 0.04, vz);
-          chipGroup.add(via);
+        // Parallel amber & cyan circuit traces along East & West
+        [-0.26, 0, 0.26].forEach((frac, ti) => {
+          const mat = ti === 1 ? traceCyanMat : traceAmberMat;
+          const oz = z + pkgD * frac;
+          const jog = (ti - 1) * 0.5;
+          const xStartE = x + pkgW * 0.5, xMidE = xStartE + reachX * 0.5, xEndE = xStartE + reachX;
+          addLineSeg(xStartE, oz, xMidE, oz, mat);
+          addLineSeg(xMidE, oz, xMidE, oz + jog, mat);
+          addLineSeg(xMidE, oz + jog, xEndE, oz + jog, mat);
+          const xStartW = x - pkgW * 0.5, xMidW = xStartW - reachX * 0.5, xEndW = xStartW - reachX;
+          addLineSeg(xStartW, oz, xMidW, oz, mat);
+          addLineSeg(xMidW, oz, xMidW, oz - jog, mat);
+          addLineSeg(xMidW, oz - jog, xEndW, oz - jog, mat);
         });
         mapGroup.add(pod, podCap, basePad, mast, chipGroup);
         addRoofCollider(podX, podZ, podW + 0.22, podD + 0.22, 1.2);
