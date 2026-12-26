@@ -1929,7 +1929,6 @@
           blocksLOS: false
         });
       };
-      if (t.propStyle === "manor") {
       if (!isManorHut) {
         const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
         const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
@@ -2029,7 +2028,8 @@
         mats: houseOccMats,
         topY: roofDeckY + (isManorHut ? 3.8 : 2.2),
         radius: Math.max(w, d) * 0.75 + 3
-      }); } else if (t.propStyle === "dream") {
+      });
+      if (t.propStyle === "dream") {
         // Seamless castle battlement parapet + corner turrets merged along the same perimeter
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62, transparent: true, opacity: 1 });
         const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12, transparent: true, opacity: 1 });
