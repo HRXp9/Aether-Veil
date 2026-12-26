@@ -1918,7 +1918,6 @@
         if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
         if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
-      if (t.propStyle === "manor") {
       const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
       const houseOccMats = [rMat, hTrimMat, hDarkMat, hWinMat];
@@ -1930,6 +1929,7 @@
           blocksLOS: false
         });
       };
+      if (t.propStyle === "manor") {
       if (!isManorHut) {
         const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
         const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
