@@ -990,3 +990,28 @@ html, body, #app, #lobby-screen, #game-screen {
 .lobby-top, .topbar, header.lobby-header, .lobby-head, .lobby-topbar {
   padding-top: max(48px, calc(env(safe-area-inset-top) + 38px)) !important;
 }
+
+/* v121 Lobby Top Header Pin & Logo Polish */
+#lobby-screen .lobby-top {
+  position: relative;
+  z-index: 25;
+  padding-top: max(8px, env(safe-area-inset-top));
+  align-items: center;
+}
+#lobby-screen .crest-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+#lobby-screen .crest-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #7dd3fc;
+}
+#lobby-screen .crest-title h1 {
+  margin: 0;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}

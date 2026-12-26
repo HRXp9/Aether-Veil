@@ -965,8 +965,8 @@
         let y = Math.floor(pRand(tIdx * 17.9 + 2) * 16) * 32;
         const isCyan = tIdx % 4 !== 0;
         const pts = [{ x, y }];
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.58)" : "rgba(249, 115, 22, 0.45)";
-        ng.lineWidth = tIdx % 4 === 0 ? 2.8 : 1.8;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.24)" : "rgba(249, 115, 22, 0.17)";
+        ng.lineWidth = tIdx % 4 === 0 ? 2.0 : 1.3;
         ng.beginPath();
         ng.moveTo(x, y);
         const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
@@ -985,11 +985,8 @@
         ng.stroke();
         window._neonTraces.push({ pts, isCyan, speed: 0.22 + pRand(tIdx * 5.9) * 0.28, phase: pRand(tIdx * 8.3) });
         // Via pad & glowing terminal dot
-        ng.fillStyle = isCyan ? "#67e8f9" : "#fdba74";
-        ng.beginPath(); ng.arc(x, y, 3.8, 0, Math.PI * 2); ng.fill();
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.3)" : "rgba(249, 115, 22, 0.25)";
-        ng.lineWidth = 1.4;
-        ng.beginPath(); ng.arc(x, y, 6.8, 0, Math.PI * 2); ng.stroke();
+        ng.fillStyle = isCyan ? "rgba(103, 232, 249, 0.45)" : "rgba(253, 186, 116, 0.35)";
+        ng.beginPath(); ng.arc(x, y, 2.2, 0, Math.PI * 2); ng.fill();
       }
 
       // Fewer, cleaner IC microchip silhouettes with pin rows
@@ -1516,11 +1513,11 @@
     }
     const floorMat = new THREE.MeshStandardMaterial({
       map: makeFloorTexture(t.groundHex, t.propStyle),
-      roughness: isNeonFloor ? 0.56 : 0.78,
-      metalness: isNeonFloor ? 0.28 : 0.0,
+      roughness: isNeonFloor ? 0.70 : 0.78,
+      metalness: isNeonFloor ? 0.18 : 0.0,
       emissive: isNeonFloor ? 0x38bdf8 : 0x000000,
       emissiveMap: neonEmissiveTex,
-      emissiveIntensity: isNeonFloor ? 0.25 : 0.0
+      emissiveIntensity: isNeonFloor ? 0.13 : 0.0
     });
     window._activeFloorMat = isNeonFloor ? floorMat : null;
     const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
@@ -1873,14 +1870,25 @@
       const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
       corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
       roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      const roofDeckY = topH + 0.5;
+      const addRoofCollider = (cx, cz, pw, pd, ph) => {
+        wallColliders.push({
+          minX: cx - pw * 0.5, maxX: cx + pw * 0.5,
+          minZ: cz - pd * 0.5, maxZ: cz + pd * 0.5,
+          minY: roofDeckY - 0.1, topY: roofDeckY + ph,
+          blocksLOS: false
+        });
+      };
       if (t.propStyle === "manor") {
         // Gothic brick chimney + pitched ridge cap
         const chimMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.92 });
+        const cx = x + hw * 0.48, cz = z - hd * 0.32;
         const chim = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 1.3), chimMat);
-        chim.position.set(x + hw * 0.48, topH + 1.15, z - hd * 0.32); chim.castShadow = true;
+        chim.position.set(cx, topH + 1.15, cz); chim.castShadow = true;
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 1.56), hTrimMat);
-        cap.position.set(x + hw * 0.48, topH + 2.32, z - hd * 0.32);
+        cap.position.set(cx, topH + 2.32, cz);
         mapGroup.add(chim, cap);
+        addRoofCollider(cx, cz, 1.56, 1.56, 2.0);
       } else if (t.propStyle === "dream") {
         // Fairy-tale cupola turret + pastel flowerbox trim
         const cupMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.65 });
@@ -1889,15 +1897,28 @@
         const spire = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.45, 8), rMat);
         spire.position.set(x, topH + 2.25, z); spire.castShadow = true;
         mapGroup.add(cupola, spire);
+        addRoofCollider(x, z, 2.5, 2.5, 2.6);
       } else if (t.propStyle === "neon") {
-        // Cyber rooftop relay spire + glowing status bar
-        const mastMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 });
-        const barMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 2.4, 6), mastMat);
-        mast.position.set(x - hw * 0.55, topH + 1.5, z - hd * 0.45);
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.52, 0.16, 0.16), barMat);
-        bar.position.set(x, topH + 0.56, z + hd * 0.42);
-        mapGroup.add(mast, bar);
+        // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
+        const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.28 });
+        const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25 });
+        const podX = x + hw * 0.28, podZ = z - hd * 0.22;
+        const podW = Math.min(2.6, w * 0.32), podD = Math.min(2.0, d * 0.30);
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(podW, 1.05, podD), hullMat);
+        pod.position.set(podX, roofDeckY + 0.525, podZ); pod.castShadow = true; pod.receiveShadow = true;
+        const podCap = new THREE.Mesh(new THREE.BoxGeometry(podW + 0.22, 0.14, podD + 0.22), trimMat);
+        podCap.position.set(podX, roofDeckY + 1.08, podZ);
+        const mastX = x - hw * 0.52, mastZ = z - hd * 0.42;
+        const basePad = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.32, 1.0), trimMat);
+        basePad.position.set(mastX, roofDeckY + 0.16, mastZ);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 2.1, 8), hullMat);
+        mast.position.set(mastX, roofDeckY + 1.25, mastZ);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.08, 0.08), ledMat);
+        strip.position.set(x, roofDeckY + 0.06, z + hd * 0.46);
+        mapGroup.add(pod, podCap, basePad, mast, strip);
+        addRoofCollider(podX, podZ, podW + 0.22, podD + 0.22, 1.2);
+        addRoofCollider(mastX, mastZ, 1.0, 1.0, 2.2);
       }
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
       occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
@@ -3683,30 +3704,51 @@ function updateEnvironmentAnimations(dt) {
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     if (window._activeFloorMat) {
       // Subtle ambient breathing
-      window._activeFloorMat.emissiveIntensity = 0.22 + (Math.sin(t * 1.35) * 0.5 + 0.5) * 0.18;
-      // Traveling electric current pulses along the simplified circuit traces
+      window._activeFloorMat.emissiveIntensity = 0.11 + (Math.sin(t * 1.35) * 0.5 + 0.5) * 0.06;
+      // Traveling slim electric current pulses strictly following the circuit polyline
       if (window._neonPulseCtx && window._neonTraces && window._neonPulseTex) {
         const ctx = window._neonPulseCtx;
-        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
-        ctx.fillRect(0, 0, 512, 512);
+        ctx.clearRect(0, 0, 512, 512);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
         for (const tr of window._neonTraces) {
           const pts = tr.pts;
           if (!pts || pts.length < 2) continue;
-          const totalSegs = pts.length - 1;
-          const prog = ((t * tr.speed + tr.phase) % 1.0) * totalSegs;
-          const si = Math.min(totalSegs - 1, Math.floor(prog));
-          const sf = prog - si;
-          const a = pts[si], b = pts[si + 1];
-          const px = a.x + (b.x - a.x) * sf;
-          const py = a.y + (b.y - a.y) * sf;
-          const grad = ctx.createRadialGradient(px, py, 1, px, py, 16);
-          grad.addColorStop(0, tr.isCyan ? "rgba(186, 255, 255, 0.95)" : "rgba(255, 220, 170, 0.95)");
-          grad.addColorStop(0.45, tr.isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(249, 115, 22, 0.55)");
-          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(px, py, 16, 0, Math.PI * 2);
-          ctx.fill();
+          const lens = [];
+          let totalLen = 0;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const segLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+            lens.push(segLen);
+            totalLen += segLen;
+          }
+          if (totalLen < 1) continue;
+          const span = Math.min(46, totalLen * 0.34);
+          const head = ((t * tr.speed * 180 + tr.phase * totalLen) % totalLen);
+          const sampleAt = (dist) => {
+            let d = (dist % totalLen + totalLen) % totalLen;
+            for (let i = 0; i < lens.length; i++) {
+              if (d <= lens[i] || i === lens.length - 1) {
+                const f = lens[i] > 0 ? Math.min(1, d / lens[i]) : 0;
+                return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f };
+              }
+              d -= lens[i];
+            }
+            return pts[pts.length - 1];
+          };
+          const steps = 6;
+          for (let s = 0; s < steps; s++) {
+            const p0 = sampleAt(head - span * (s / steps));
+            const p1 = sampleAt(head - span * ((s + 1) / steps));
+            const alpha = (1 - s / steps) * 0.9;
+            ctx.strokeStyle = tr.isCyan
+              ? `rgba(125, 211, 252, ${alpha.toFixed(2)})`
+              : `rgba(253, 186, 116, ${alpha.toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.2, 2.8 * (1 - s / (steps + 1)));
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
         }
         window._neonPulseTex.needsUpdate = true;
       }
