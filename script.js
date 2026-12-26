@@ -918,8 +918,31 @@
     }
 
     if (style === "dream") {
-      g.fillStyle = "rgba(255,255,255,0.22)";
-      for (let i = 0; i < 60; i++) g.fillRect((i * 47) % 256, (i * 83) % 256, 6, 4);
+      c.width = 512; c.height = 512;
+      g.fillStyle = hex; g.fillRect(0, 0, 512, 512);
+      const dRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+      // Soft dappled meadow patches (light mint, clover green, subtle sunny highlight)
+      for (let i = 0; i < 180; i++) {
+        const rx = dRand(i * 3.1) * 512;
+        const ry = dRand(i * 5.7) * 512;
+        const radX = 12 + dRand(i * 2.3) * 32;
+        const radY = 10 + dRand(i * 4.9) * 24;
+        const pick = i % 3;
+        g.fillStyle = pick === 0 ? "rgba(167, 243, 208, 0.28)" : (pick === 1 ? "rgba(52, 211, 153, 0.16)" : "rgba(254, 240, 138, 0.14)");
+        g.beginPath();
+        g.ellipse(rx, ry, radX, radY, dRand(i * 7.3) * Math.PI, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Subtle scattered grass tufts & tiny pastel blossom specks
+      for (let p = 0; p < 220; p++) {
+        const px = dRand(p * 11.3 + 40) * 512;
+        const py = dRand(p * 13.7 + 70) * 512;
+        const pr = 1.6 + dRand(p * 17.1) * 2.8;
+        g.fillStyle = p % 7 === 0 ? "rgba(244, 114, 182, 0.36)" : (p % 11 === 0 ? "rgba(253, 224, 71, 0.34)" : "rgba(255, 255, 255, 0.26)");
+        g.beginPath();
+        g.arc(px, py, pr, 0, Math.PI * 2);
+        g.fill();
+      }
     } else if (style === "neon") {
       // Base cyber deck panels
       g.fillStyle = "rgba(15, 23, 42, 0.22)";
@@ -1237,7 +1260,8 @@
       const onHouse = houseZones.some(h => gx >= h.minX - 1.8 && gx <= h.maxX + 1.8 && gz >= h.minZ - 1.8 && gz <= h.maxZ + 1.8) || (typeof currentThemeTowers !== "undefined" && currentThemeTowers.some(tw => Math.abs(gx - tw.x) < tw.w * 0.5 + 1.8 && Math.abs(gz - tw.z) < tw.d * 0.5 + 1.8));
       if (nearRiver || onHouse) continue;
 
-      if (style === "manor" && i % 15 === 0) {
+      const rRoll = randDeco();
+      if (style === "manor" && rRoll < 0.14) {
         // Jack-o'-lantern pumpkin with glowing eyes
         const pGroup = new THREE.Group();
         pGroup.position.set(gx, 0, gz);
@@ -1263,7 +1287,7 @@
         mouth.position.set(0, 0.24, 0.61);
         pGroup.add(pBody, pStem, eyeL, eyeR, nose, mouth);
         mapGroup.add(pGroup);
-      } else if (style === "manor" && i % 13 === 0) {
+      } else if (style === "manor" && rRoll >= 0.14 && rRoll < 0.28) {
         const tGroup = new THREE.Group();
         tGroup.position.set(gx, 0, gz);
         tGroup.rotation.y = (randDeco() - 0.5) * 0.6;
@@ -1282,7 +1306,7 @@
         tCrossH.position.set(0, 1.00, 0.02);
         tGroup.add(tBase, tSlab, tArch, tCrossV, tCrossH);
         mapGroup.add(tGroup);
-      } else if (style === "neon" && i % 19 === 0) {
+      } else if (style === "neon" && rRoll < 0.12) {
         // Secondary futuristic ground prop: low-profile cyber bollard lamp
         const bGroup = new THREE.Group();
         bGroup.position.set(gx, 0, gz);
@@ -1299,7 +1323,7 @@
         cap.position.y = 1.04; cap.rotation.x = 0.18;
         bGroup.add(foot, post, visor, cap);
         mapGroup.add(bGroup);
-      } else if (style === "neon" && i % 14 === 0) {
+      } else if (style === "neon" && rRoll >= 0.12 && rRoll < 0.26) {
         // Futuristic crystalline energy cluster & angled metallic fin
         const tGroup = new THREE.Group();
         tGroup.position.set(gx, 0, gz);
@@ -1320,7 +1344,7 @@
         shard3.position.set(-0.24, 0.48, -0.16); shard3.rotation.x = -0.32; shard3.castShadow = true;
         tGroup.add(plinth, shard1, shard2, shard3);
         mapGroup.add(tGroup);
-      } else if (style === "dream" && i % 11 === 0) {
+      } else if (style === "dream" && rRoll < 0.16) {
         // Fairy-tale mushroom toadstool cluster (randomized per match)
         const mGroup = new THREE.Group();
         mGroup.position.set(gx, 0, gz);
@@ -1340,7 +1364,7 @@
         });
         mGroup.add(stalk, cap);
         mapGroup.add(mGroup);
-      } else if (style === "dream" && i % 9 === 0) {
+      } else if (style === "dream" && rRoll >= 0.16 && rRoll < 0.34) {
         // Multi-petal fairy-tale flower cluster
         const flColors = [0xf472b6, 0xfde047, 0xc084fc, 0x38bdf8, 0xfb7185];
         const flCol = flColors[i % flColors.length];
@@ -3333,7 +3357,7 @@
         const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
         const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
         const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-        dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
+        const drPos = clampFlyerOutsideHouses(nx, nz, dr.bx, dr.bz, dr.radius); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
         if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
         dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
       }
@@ -3344,7 +3368,7 @@
         const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
         const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
         const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-        bt.group.position.set(nx, bt.by + Math.sin(tt * 1.6) * 0.65, nz);
+        const btPos = clampFlyerOutsideHouses(nx, nz, bt.bx, bt.bz, bt.radius); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
         if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 20 + bt.phase) * 0.9;
         bt.wL.rotation.z = -flap;
@@ -3357,7 +3381,7 @@
         const nx = bf.bx + Math.sin(tt * 0.7) * bf.radius;
         const nz = bf.bz + Math.cos(tt * 0.5) * bf.radius;
         const dx = nx - bf.group.position.x, dz = nz - bf.group.position.z;
-        bf.group.position.set(nx, bf.by + Math.sin(tt * 1.8) * 0.45, nz);
+        const bfPos = clampFlyerOutsideHouses(nx, nz, bf.bx, bf.bz, bf.radius); bf.group.position.set(bfPos.x, bf.by + Math.sin(tt * 1.8) * 0.45, bfPos.z);
         if (Math.hypot(dx, dz) > 0.001) bf.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 16 + bf.phase) * 0.85;
         bf.wL.rotation.z = -flap;
@@ -4662,7 +4686,7 @@
             const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
             const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
             const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-            bt.group.position.set(nx, bt.by + Math.sin(tt * 1.6) * 0.65, nz);
+            const btPos = clampFlyerOutsideHouses(nx, nz, bt.bx, bt.bz, bt.radius); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
             if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
             const flap = Math.sin(state.time * 20 + bt.phase) * 0.9;
             bt.wL.rotation.z = -flap;
@@ -4675,7 +4699,7 @@
             const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
             const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
             const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-            dr.group.position.set(nx, dr.by + Math.sin(tt * 1.3) * 0.35, nz);
+            const drPos = clampFlyerOutsideHouses(nx, nz, dr.bx, dr.bz, dr.radius); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
             if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
             dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
           }
