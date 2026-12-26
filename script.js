@@ -1007,7 +1007,7 @@
       }
 
       // Softer IC microchip silhouettes so pulses & entities stay legible
-      for (let mIdx = 0; mIdx < 6; mIdx++) {
+      for (let mIdx = 0; mIdx < 4; mIdx++) {
         const mx = 40 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
         const my = 40 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
         ng.fillStyle = "rgba(8, 22, 38, 0.56)";
@@ -1932,9 +1932,10 @@
         });
       };
       if (t.propStyle === "manor") {
-        // Scary cabin style: saddle-notched log corners, pitched timber roof, front porch overhang & stone chimney
+        // Scary hut style: saddle-notched log corners, conical thatched/shingled hut roof, walkable south porch eave & stone chimney
         const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
-        const shingleMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.94, transparent: true, opacity: 1 });
+        const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96, transparent: true, opacity: 1 });
+        const shingleMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94, transparent: true, opacity: 1 });
         const logCount = Math.max(4, Math.floor(topH / 0.82));
         for (let li = 0; li < logCount; li++) {
           const ly = 0.42 + li * 0.82;
@@ -1946,18 +1947,37 @@
             mapGroup.add(notch);
           });
         }
-        const gablePeakH = Math.min(2.6, Math.max(1.5, Math.min(w, d) * 0.22));
-        const roofRidge = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, gablePeakH, 4), shingleMat);
-        roofRidge.rotation.y = Math.PI / 4;
-        roofRidge.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
-        roofRidge.position.set(x, roofDeckY + gablePeakH * 0.46, z);
-        roofRidge.castShadow = true; roofRidge.receiveShadow = true;
-        mapGroup.add(roofRidge);
-        // Cabin porch eave overhang along south edge + support posts
-        const porchEave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.24, 1.65), shingleMat);
-        porchEave.position.set(x, storeyH - 0.12, z + hd + 0.78);
-        porchEave.castShadow = true;
+        // Hut-like conical/domed thatched roof with ring collar & finial
+        const hutRadius = Math.max(w, d) * 0.66;
+        const hutPeakH = Math.min(3.4, Math.max(2.1, Math.min(w, d) * 0.30));
+        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(hutRadius, hutPeakH, 12), thatchMat);
+        hutRoof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        hutRoof.position.set(x, roofDeckY + hutPeakH * 0.48, z);
+        hutRoof.castShadow = true; hutRoof.receiveShadow = true;
+        mapGroup.add(hutRoof);
+        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.98, hutRadius * 1.03, 0.32, 12), shingleMat);
+        hutRim.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        hutRim.position.set(x, roofDeckY + 0.06, z);
+        hutRim.castShadow = true; hutRim.receiveShadow = true;
+        mapGroup.add(hutRim);
+        const hutFinial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), logMat);
+        hutFinial.position.set(x, roofDeckY + hutPeakH + 0.04, z);
+        mapGroup.add(hutFinial);
+        // Cabin porch eave overhang along south edge + support posts (walkable/standable top)
+        const porchW = w + 0.9, porchH = 0.24, porchD = 1.65;
+        const porchCenterZ = z + hd + 0.78;
+        const porchEave = new THREE.Mesh(new THREE.BoxGeometry(porchW, porchH, porchD), shingleMat);
+        porchEave.position.set(x, storeyH - 0.12, porchCenterZ);
+        porchEave.castShadow = true; porchEave.receiveShadow = true;
         mapGroup.add(porchEave);
+        roofPlatforms.push({
+          minX: x - porchW * 0.5,
+          maxX: x + porchW * 0.5,
+          minZ: porchCenterZ - porchD * 0.5,
+          maxZ: porchCenterZ + porchD * 0.5,
+          topY: storeyH,
+          isBridge: false
+        });
         [-hw * 0.78, hw * 0.78].forEach(px => {
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, storeyH - 0.12, 6), logMat);
           post.position.set(x + px, (storeyH - 0.12) * 0.5, z + hd + 1.42);
