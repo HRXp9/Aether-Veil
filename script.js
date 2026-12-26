@@ -1936,89 +1936,26 @@
         roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
       }
       if (isManorHut) {
-        // Scary hut style: replace the orange box roof beneath with a full-coverage walkable hut deck & thatched/shingled roof
-        const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
-        const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96, transparent: true, opacity: 1 });
-        const shingleMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94, transparent: true, opacity: 1 });
-        const logCount = Math.max(4, Math.floor(topH / 0.82));
-        for (let li = 0; li < logCount; li++) {
-          const ly = 0.42 + li * 0.82;
-          [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
-            const notch = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.35, 6), logMat);
-            notch.rotation.z = Math.PI / 2;
-            notch.position.set(x + sx * (hw + 0.16), ly, z + sz * hd);
-            notch.castShadow = true;
-            mapGroup.add(notch);
-          });
-        }
-        // Full-coverage hut deck & shingled cornice replacing the orange slab (characters can stand across the whole roof)
-        const deckW = w + 1.1, deckD = d + 1.1;
-        const deckCornice = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.24, 0.22, deckD + 0.24), logMat);
-        deckCornice.position.set(x, topH - 0.10, z);
-        deckCornice.castShadow = true; deckCornice.receiveShadow = true;
-        mapGroup.add(deckCornice);
-        const hutDeck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.48, deckD), shingleMat);
-        hutDeck.position.set(x, topH + 0.26, z);
-        hutDeck.castShadow = true; hutDeck.receiveShadow = true;
-        mapGroup.add(hutDeck);
-        // Full-coverage hut rooftop (scaled to cover the entire roof footprint)
-        const maxDim = Math.max(w, d);
-        const hutRadius = maxDim * 0.78;
-        const hutPeakH = Math.min(3.2, Math.max(1.9, Math.min(w, d) * 0.26));
-        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(hutRadius, hutPeakH, 4), thatchMat);
-        hutRoof.scale.set(w / maxDim, 1, d / maxDim);
-        hutRoof.position.set(x, roofDeckY + hutPeakH * 0.48, z);
+        // Scary Realm: the hut silhouette IS the house roof (not a second hut placed on a flat roof).
+        const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96 });
+        const eaveMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94 });
+        const roofW = w + 1.0, roofD = d + 1.0;
+        const roofPeakH = Math.max(1.65, Math.min(2.65, Math.min(w, d) * 0.23));
+        // A four-sided pitched roof begins at the wall tops and rises to one compact ridge point.
+        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(roofW, roofD) * 0.70, roofPeakH, 4), thatchMat);
+        hutRoof.scale.set(roofW / Math.max(roofW, roofD), 1, roofD / Math.max(roofW, roofD));
+        hutRoof.position.set(x, topH + roofPeakH * 0.48, z);
+        hutRoof.rotation.y = Math.PI / 4;
         hutRoof.castShadow = true; hutRoof.receiveShadow = true;
         mapGroup.add(hutRoof);
-        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.99, hutRadius * 1.05, 0.34, 4), shingleMat);
-        hutRim.scale.set(w / maxDim, 1, d / maxDim);
-        hutRim.position.set(x, roofDeckY + 0.08, z);
-        hutRim.castShadow = true; hutRim.receiveShadow = true;
-        mapGroup.add(hutRim);
-        const hutFinial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), logMat);
-        hutFinial.position.set(x, roofDeckY + hutPeakH + 0.04, z);
-        mapGroup.add(hutFinial);
-        // Walkable standable hut rooftop platform covering the entire roof (hut acts as the rooftop itself)
-        roofPlatforms.push({
-          minX: x - deckW * 0.5,
-          maxX: x + deckW * 0.5,
-          minZ: z - deckD * 0.5,
-          maxZ: z + deckD * 0.5,
-          topY: roofDeckY + hutPeakH * 0.65,
-          isBridge: false,
-          isManorHut: true
-        });
-        // Cabin porch eave overhang along south edge + support posts (walkable/standable top)
-        const porchW = w + 0.9, porchH = 0.24, porchD = 1.65;
-        const porchCenterZ = z + hd + 0.78;
-        const porchEave = new THREE.Mesh(new THREE.BoxGeometry(porchW, porchH, porchD), shingleMat);
-        porchEave.position.set(x, storeyH - 0.12, porchCenterZ);
-        porchEave.castShadow = true; porchEave.receiveShadow = true;
-        mapGroup.add(porchEave);
-        roofPlatforms.push({
-          minX: x - porchW * 0.5,
-          maxX: x + porchW * 0.5,
-          minZ: porchCenterZ - porchD * 0.5,
-          maxZ: porchCenterZ + porchD * 0.5,
-          topY: storeyH,
-          isBridge: false
-        });
-        [-hw * 0.78, hw * 0.78].forEach(px => {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, storeyH - 0.12, 6), logMat);
-          post.position.set(x + px, (storeyH - 0.12) * 0.5, z + hd + 1.42);
-          post.castShadow = true;
-          mapGroup.add(post);
-        });
-        // Weathered stone chimney
-        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95, transparent: true, opacity: 1 });
-        const cx = x + hw * 0.48, cz = z - hd * 0.32;
-        const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.5, 1.35), chimMat);
-        chim.position.set(cx, topH + 1.35, cz); chim.castShadow = true;
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.26, 1.62), logMat);
-        cap.position.set(cx, topH + 2.65, cz);
-        mapGroup.add(chim, cap);
-        houseOccMats.push(logMat, thatchMat, shingleMat, chimMat);
-        addRoofCollider(cx, cz, 1.62, 1.62, 2.2);
+        // Thin dark eaves visually join the pitched roof to the cabin walls; no raised deck or second hut.
+        const eaves = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, 0.16, roofD + 0.12), eaveMat);
+        eaves.position.set(x, topH + 0.04, z);
+        eaves.castShadow = true; eaves.receiveShadow = true;
+        mapGroup.add(eaves);
+        houseOccMats.push(thatchMat, eaveMat);
+        // Keep the roof's footprint available to the floor/occlusion system without creating a rooftop hut.
+        roofPlatforms.push({ minX: x - roofW * 0.5, maxX: x + roofW * 0.5, minZ: z - roofD * 0.5, maxZ: z + roofD * 0.5, topY: topH + 0.16, isBridge: false, isManorHut: true });
       }
       occluders.push({
         cx: x, cz: z,
@@ -4035,8 +3972,8 @@ function updateEnvironmentAnimations(dt) {
           const lens = tr.lens;
           const totalLen = tr.totalLen;
           if (!lens || totalLen < 1) continue;
-          const span = Math.min(54, totalLen * 0.36);
-          const head = ((t * tr.speed * 165 + tr.phase * (totalLen + span)) % (totalLen + span));
+          const span = Math.min(76, totalLen * 0.52);
+          const head = ((t * tr.speed * 112 + tr.phase * (totalLen + span)) % (totalLen + span));
           const sampleAt = (dist) => {
             let d = Math.max(0, Math.min(totalLen, dist));
             for (let i = 0; i < lens.length; i++) {
@@ -4048,26 +3985,43 @@ function updateEnvironmentAnimations(dt) {
             }
             return pts[pts.length - 1];
           };
-          const steps = 8;
-          for (let pIdx = 0; pIdx < 2; pIdx++) {
-            const isHalo = pIdx === 0;
-            for (let s = 0; s < steps; s++) {
-              const d0 = head - span * (s / steps);
-              const d1 = head - span * ((s + 1) / steps);
-              if (d0 <= 0 || d1 >= totalLen) continue;
-              const p0 = sampleAt(d0);
-              const p1 = sampleAt(d1);
-              const falloff = 1 - s / steps;
-              const useOrangePulse = !tr.isCyan;
-              ctx.strokeStyle = isHalo
-                ? (useOrangePulse ? `rgba(249, 115, 22, ${(falloff * 0.16).toFixed(2)})` : `rgba(34, 211, 238, ${(falloff * 0.16).toFixed(2)})`)
-                : (useOrangePulse ? `rgba(253, 186, 116, ${(falloff * 0.36).toFixed(2)})` : `rgba(224, 242, 254, ${(falloff * 0.38).toFixed(2)})`);
-              ctx.lineWidth = isHalo ? (useOrangePulse ? Math.max(3.0, 5.2 * falloff) : Math.max(2.8, 5.0 * falloff)) : (useOrangePulse ? Math.max(1.2, 2.0 * falloff) : Math.max(1.1, 1.9 * falloff));
-              ctx.beginPath();
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-              ctx.stroke();
-            }
+          const steps = 24;
+          const useOrangePulse = !tr.isCyan;
+          // Broad low-energy aura first, then a tight bright core with a smooth falloff.
+          for (let s = 0; s < steps; s++) {
+            const d0 = head - span * (s / steps);
+            const d1 = head - span * ((s + 1) / steps);
+            if (d0 <= 0 || d1 >= totalLen) continue;
+            const p0 = sampleAt(d0), p1 = sampleAt(d1);
+            const falloff = Math.pow(1 - s / steps, 1.65);
+            ctx.strokeStyle = useOrangePulse
+              ? `rgba(249,115,22,${(falloff * 0.20).toFixed(3)})`
+              : `rgba(34,211,238,${(falloff * 0.22).toFixed(3)})`;
+            ctx.lineWidth = 5.8 * falloff + 0.35;
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          }
+          for (let s = 0; s < steps; s++) {
+            const d0 = head - span * (s / steps);
+            const d1 = head - span * ((s + 1) / steps);
+            if (d0 <= 0 || d1 >= totalLen) continue;
+            const p0 = sampleAt(d0), p1 = sampleAt(d1);
+            const falloff = Math.pow(1 - s / steps, 1.25);
+            ctx.strokeStyle = useOrangePulse
+              ? `rgba(255,190,120,${(falloff * 0.72).toFixed(3)})`
+              : `rgba(220,252,255,${(falloff * 0.78).toFixed(3)})`;
+            ctx.lineWidth = 0.65 + 1.85 * falloff;
+            ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+          }
+          // Bright traveling charge at the leading edge, with a tiny bloom.
+          if (head > 0 && head < totalLen) {
+            const hp = sampleAt(head);
+            const glow = ctx.createRadialGradient(hp.x, hp.y, 0.5, hp.x, hp.y, 8.5);
+            glow.addColorStop(0, useOrangePulse ? 'rgba(255,245,220,0.95)' : 'rgba(240,255,255,0.98)');
+            glow.addColorStop(0.24, useOrangePulse ? 'rgba(249,115,22,0.55)' : 'rgba(34,211,238,0.62)');
+            glow.addColorStop(1, useOrangePulse ? 'rgba(249,115,22,0)' : 'rgba(34,211,238,0)');
+            ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(hp.x, hp.y, 8.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = useOrangePulse ? 'rgba(255,245,220,0.95)' : 'rgba(240,255,255,0.98)';
+            ctx.beginPath(); ctx.arc(hp.x, hp.y, 1.35, 0, Math.PI * 2); ctx.fill();
           }
         }
         window._neonPulseTex.needsUpdate = true;
@@ -4283,7 +4237,14 @@ function updateEnvironmentAnimations(dt) {
         const insideDeckFootprint = o.minX !== undefined && me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
         const underDeck = o.isDeck && insideDeckFootprint && me.y < (o.topY - 0.75);
         const withinWallFootprint = o.minX !== undefined && closestX >= o.minX - 0.8 && closestX <= o.maxX + 0.8 && closestZ >= o.minZ - 0.8 && closestZ <= o.maxZ + 0.8;
-        if (underDeck || (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks)) {
+        // If the player is standing on this structure's roof, keep its roof opaque.
+        // Other structures between camera and player still fade normally.
+        const standingOnThisRoof = roofPlatforms.some(rp =>
+          me.x >= rp.minX && me.x <= rp.maxX && me.z >= rp.minZ && me.z <= rp.maxZ &&
+          Math.abs(me.y - rp.topY) < 0.82 && o.minX !== undefined &&
+          (rp.maxX >= o.minX - 0.8 && rp.minX <= o.maxX + 0.8 && rp.maxZ >= o.minZ - 0.8 && rp.minZ <= o.maxZ + 0.8)
+        );
+        if (!standingOnThisRoof && (underDeck || (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks))) {
           target = 0.18;
         }
       }
