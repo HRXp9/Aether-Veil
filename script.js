@@ -950,12 +950,12 @@
       ng.fillRect(0, 0, 512, 512);
       const pRand = (s) => { const v = Math.sin(s * 91.7 + 173.3) * 43758.5453; return v - Math.floor(v); };
 
-      // Subtle PCB substrate blocks
+      // Subtle PCB substrate blocks (kept quiet so chipsets & traces lead)
       for (let i = 0; i < 24; i++) {
         const bx = Math.floor(pRand(i * 3.1) * 8) * 64;
         const by = Math.floor(pRand(i * 5.7) * 8) * 64;
-        ng.fillStyle = i % 3 === 0 ? "rgba(14, 165, 233, 0.12)" : "rgba(15, 23, 42, 0.45)";
-        ng.fillRect(bx + 2, by + 2, 60, 60);
+        ng.fillStyle = i % 3 === 0 ? "rgba(14, 165, 233, 0.04)" : "rgba(15, 23, 42, 0.18)";
+        ng.fillRect(bx + 3, by + 3, 58, 58);
       }
 
       // Less crowded, clean orthogonal bus traces + precomputed pulse paths
@@ -965,8 +965,8 @@
         let y = Math.floor(pRand(tIdx * 17.9 + 2) * 15) * 32 + 16;
         const isCyan = tIdx % 4 !== 0;
         const pts = [{ x, y }];
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.14)" : "rgba(249, 115, 22, 0.10)";
-        ng.lineWidth = tIdx % 4 === 0 ? 1.8 : 1.1;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.34)" : "rgba(56, 189, 248, 0.22)";
+        ng.lineWidth = tIdx % 4 === 0 ? 2.4 : 1.5;
         ng.beginPath();
         ng.moveTo(x, y);
         const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
@@ -1006,19 +1006,22 @@
         ng.beginPath(); ng.arc(x, y, 2.0, 0, Math.PI * 2); ng.fill();
       }
 
-      // Fewer, cleaner IC microchip silhouettes with pin rows
-      for (let mIdx = 0; mIdx < 4; mIdx++) {
-        const mx = 48 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
-        const my = 48 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
-        ng.fillStyle = "rgba(8, 47, 73, 0.85)";
-        ng.strokeStyle = "rgba(56, 189, 248, 0.7)";
-        ng.lineWidth = 2;
-        ng.fillRect(mx, my, 36, 28);
-        ng.strokeRect(mx, my, 36, 28);
-        ng.fillStyle = "rgba(125, 211, 252, 0.85)";
-        for (let pin = 4; pin < 34; pin += 7) {
-          ng.fillRect(mx + pin, my - 4, 3, 4);
-          ng.fillRect(mx + pin, my + 28, 3, 4);
+      // Higher-contrast IC microchip silhouettes with bus pads & pin rows
+      for (let mIdx = 0; mIdx < 6; mIdx++) {
+        const mx = 40 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
+        const my = 40 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
+        ng.fillStyle = "rgba(4, 24, 44, 0.96)";
+        ng.strokeStyle = "rgba(103, 232, 249, 0.95)";
+        ng.lineWidth = 2.6;
+        ng.fillRect(mx, my, 42, 32);
+        ng.strokeRect(mx, my, 42, 32);
+        ng.strokeStyle = "rgba(34, 211, 238, 0.55)";
+        ng.lineWidth = 1.2;
+        ng.strokeRect(mx + 7, my + 6, 28, 20);
+        ng.fillStyle = "rgba(224, 242, 254, 0.95)";
+        for (let pin = 4; pin < 38; pin += 7) {
+          ng.fillRect(mx + pin, my - 5, 3.5, 5);
+          ng.fillRect(mx + pin, my + 32, 3.5, 5);
         }
       }
     } else {
@@ -1961,6 +1964,30 @@
           cap.position.set(tx, roofDeckY + 1.94, tz);
           plinth.castShadow = turret.castShadow = cap.castShadow = true;
           mapGroup.add(plinth, turret, cap);
+        });
+        // Stepped castle turrets & anchored boulder clusters on Dream Realm rooftops
+        const boulderMat = new THREE.MeshStandardMaterial({ color: 0xd8b4fe, roughness: 0.72, metalness: 0.08 });
+        const battlementStone = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.65, metalness: 0.12 });
+        [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz], idx) => {
+          const tx = x + sx * cornerInsetX;
+          const tz = z + sz * cornerInsetZ;
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.78, 7), hTrimMat);
+          spire.position.set(tx, roofDeckY + 2.78, tz);
+          spire.castShadow = true;
+          mapGroup.add(spire);
+          for (let b = 0; b < 3; b++) {
+            const ang = (idx * 1.57) + b * 0.85;
+            const rad = 0.48 + (b % 2) * 0.28;
+            const bMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), b === 2 ? battlementStone : boulderMat);
+            bMesh.scale.set(1.25, 0.76, 1.05);
+            bMesh.position.set(
+              tx - sx * (0.48 + b * 0.28),
+              roofDeckY + rad * 0.42,
+              tz + Math.sin(ang) * 0.42
+            );
+            bMesh.castShadow = bMesh.receiveShadow = true;
+            mapGroup.add(bMesh);
+          }
         });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
@@ -3834,11 +3861,11 @@ function updateEnvironmentAnimations(dt) {
               const p0 = sampleAt(d0);
               const p1 = sampleAt(d1);
               const falloff = 1 - s / steps;
-              const isAmber = !tr.isCyan;
+              const useOrangePulse = !tr.isCyan;
               ctx.strokeStyle = isHalo
-                ? (tr.isCyan ? `rgba(34, 211, 238, ${(falloff * 0.34).toFixed(2)})` : `rgba(245, 158, 11, ${(falloff * 0.56).toFixed(2)})`)
-                : (tr.isCyan ? `rgba(224, 242, 254, ${(falloff * 0.94).toFixed(2)})` : `rgba(253, 224, 71, ${(falloff * 1.0).toFixed(2)})`);
-              ctx.lineWidth = isHalo ? (isAmber ? Math.max(6.0, 11.5 * falloff) : Math.max(4.5, 8.5 * falloff)) : (isAmber ? Math.max(2.2, 4.0 * falloff) : Math.max(1.6, 3.0 * falloff));
+                ? (useOrangePulse ? `rgba(249, 115, 22, ${(falloff * 0.42).toFixed(2)})` : `rgba(34, 211, 238, ${(falloff * 0.42).toFixed(2)})`)
+                : (useOrangePulse ? `rgba(253, 186, 116, ${(falloff * 0.88).toFixed(2)})` : `rgba(224, 242, 254, ${(falloff * 0.95).toFixed(2)})`);
+              ctx.lineWidth = isHalo ? (useOrangePulse ? Math.max(5.0, 9.0 * falloff) : Math.max(4.8, 8.8 * falloff)) : (useOrangePulse ? Math.max(2.0, 3.4 * falloff) : Math.max(1.8, 3.2 * falloff));
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
