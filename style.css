@@ -1033,19 +1033,18 @@ html, body, #app, #lobby-screen, #game-screen {
 }
 
 
-/* v123: Keep Aether Veil title and version badge on the same top row */
-.crest-title {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 10px !important;
-  flex-wrap: nowrap !important;
-}
-.crest-title .version-badge {
-  position: static !important;
-  top: auto !important;
-  right: auto !important;
+/* v124: Pin main lobby version pill to top-right */
+#lobby-screen .version-badge,
+#lobby-screen .crest-title .version-badge,
+.version-badge {
+  position: fixed !important;
+  top: max(12px, env(safe-area-inset-top, 0px)) !important;
+  right: max(14px, env(safe-area-inset-right, 0px)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  z-index: 160 !important;
+  margin: 0 !important;
   display: inline-flex !important;
   align-items: center !important;
   flex-shrink: 0 !important;
-  margin-left: 2px;
 }

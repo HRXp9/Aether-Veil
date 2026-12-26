@@ -1765,7 +1765,7 @@
       tex.repeat.set(repeatX, repeatY);
       return tex;
     }
-    const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 2, 1) : null;
+    const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
     const houseMat = t.propStyle === "dream"
       ? new THREE.MeshStandardMaterial({ map: dreamBrickTex, bumpMap: dreamBrickTex, bumpScale: 0.08, roughness: 0.72, transparent: true, opacity: 1 })
       : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
@@ -1776,6 +1776,17 @@
 
     function addWall(x, z, w, d, yBase, h, mat, blocksLOS = true) {
       const mMat = mat.clone();
+      if (t.propStyle === "dream" && mMat.map) {
+        const wallTex = mMat.map.clone();
+        wallTex.needsUpdate = true;
+        wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+        const span = Math.max(w, d);
+        const tileW = 6.0;
+        const tileH = 3.2;
+        wallTex.repeat.set(Math.max(1, span / tileW), Math.max(1, h / tileH));
+        mMat.map = wallTex;
+        mMat.bumpMap = wallTex;
+      }
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mMat);
       m.position.set(x, yBase + h * 0.5, z); m.castShadow = true; m.receiveShadow = true; mapGroup.add(m);
       wallColliders.push({ minX: x - w * 0.5, maxX: x + w * 0.5, minZ: z - d * 0.5, maxZ: z + d * 0.5, minY: yBase, topY: yBase + h, blocksLOS });
