@@ -1920,7 +1920,6 @@
       }
       const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
-      const houseOccMats = [rMat, hTrimMat, hDarkMat, hWinMat];
       const addRoofCollider = (cx, cz, pw, pd, ph) => {
         wallColliders.push({
           minX: cx - pw * 0.5, maxX: cx + pw * 0.5,
@@ -1940,6 +1939,7 @@
         const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
         const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96, transparent: true, opacity: 1 });
         const shingleMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94, transparent: true, opacity: 1 });
+        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95, transparent: true, opacity: 1 });
         const logCount = Math.max(4, Math.floor(topH / 0.82));
         for (let li = 0; li < logCount; li++) {
           const ly = 0.42 + li * 0.82;
@@ -1984,9 +1984,8 @@
           maxX: x + deckW * 0.5,
           minZ: z - deckD * 0.5,
           maxZ: z + deckD * 0.5,
-          topY: roofDeckY + 0.35,
-          isBridge: false,
-          isManorHut: true
+          topY: roofDeckY,
+          isBridge: false
         });
         // Cabin porch eave overhang along south edge + support posts (walkable/standable top)
         const porchW = w + 0.9, porchH = 0.24, porchD = 1.65;
@@ -2009,26 +2008,15 @@
           post.castShadow = true;
           mapGroup.add(post);
         });
-        // Weathered stone chimney
-        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95, transparent: true, opacity: 1 });
+        // Weathered stone chimney (shares transparent material so roof occluder fades it too)
         const cx = x + hw * 0.48, cz = z - hd * 0.32;
         const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.5, 1.35), chimMat);
         chim.position.set(cx, topH + 1.35, cz); chim.castShadow = true;
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.26, 1.62), logMat);
         cap.position.set(cx, topH + 2.65, cz);
         mapGroup.add(chim, cap);
-        houseOccMats.push(logMat, thatchMat, shingleMat, chimMat);
         addRoofCollider(cx, cz, 1.62, 1.62, 2.2);
-      }
-      occluders.push({
-        cx: x, cz: z,
-        minX: x - hw - 1.4, maxX: x + hw + 1.4,
-        minZ: z - hd - 1.4, maxZ: z + hd + 1.4,
-        isDeck: true,
-        mats: houseOccMats,
-        topY: roofDeckY + (isManorHut ? 3.8 : 2.2),
-        radius: Math.max(w, d) * 0.75 + 3
-      }); else if (t.propStyle === "dream") {
+      } else if (t.propStyle === "dream") {
         // Seamless castle battlement parapet + corner turrets merged along the same perimeter
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
         const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12 });
@@ -2184,7 +2172,14 @@
         addRoofCollider(mastX, mastZ, 1.0, 1.0, 2.2);
       }
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
-      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
+      const occMats = [rMat, hTrimMat, hDarkMat, hWinMat];
+      if (isManorHut) {
+        if (typeof logMat !== "undefined") occMats.push(logMat);
+        if (typeof thatchMat !== "undefined") occMats.push(thatchMat);
+        if (typeof shingleMat !== "undefined") occMats.push(shingleMat);
+        if (typeof chimMat !== "undefined") occMats.push(chimMat);
+      }
+      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: occMats, topY: topH + 2.8, radius: Math.max(w, d) * 0.95 });
 
       // Outdoor & multi-storey staircases to reach upper decks and rooftops cleanly
       if (storeys >= 1) addStaircase(x, z + hd * 0.45, 2.8, 0, storeyH, "north", bridgeMat);
@@ -4345,9 +4340,8 @@ function updateEnvironmentAnimations(dt) {
     let onRamp = false, rampY = 0;
     for (const r of roofPlatforms) {
       if (p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ) {
-        const snapTol = r.isManorHut ? 2.6 : 1.35;
-        // Only consider decks/roofs the player is actually on or jumping up onto
-        if (p.y >= r.topY - snapTol && r.topY > floorY) {
+        // Only consider decks/roofs the player is actually on or jumping up onto (within 1.35 units below)
+        if (p.y >= r.topY - 2.1 && r.topY > floorY) {
           floorY = r.topY;
           onBridge = !!r.isBridge;
         }
