@@ -1533,11 +1533,11 @@
     }
     const floorMat = new THREE.MeshStandardMaterial({
       map: makeFloorTexture(t.groundHex, t.propStyle),
-      roughness: isNeonFloor ? 0.70 : 0.78,
-      metalness: isNeonFloor ? 0.18 : 0.0,
+      roughness: isNeonFloor ? 0.76 : 0.78,
+      metalness: isNeonFloor ? 0.12 : 0.0,
       emissive: isNeonFloor ? 0x38bdf8 : 0x000000,
       emissiveMap: neonEmissiveTex,
-      emissiveIntensity: isNeonFloor ? 0.13 : 0.0
+      emissiveIntensity: isNeonFloor ? 0.085 : 0.0
     });
     window._activeFloorMat = isNeonFloor ? floorMat : null;
     const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
@@ -1961,6 +1961,7 @@
         baseWallW.castShadow = baseWallW.receiveShadow = baseWallE.castShadow = baseWallE.receiveShadow = true;
         mapGroup.add(baseWallW, baseWallE);
         // Crenellation merlons sitting flush on top of the base parapet wall, spanning turret-to-turret
+        const merlonTotalH = parapetBaseH + merlonH;
         const spanX = Math.max(1.2, edgeX * 2 - 1.6);
         const countX = Math.max(2, Math.floor(spanX / 1.45));
         for (let i = 0; i < countX; i++) {
@@ -1971,6 +1972,8 @@
           mS.position.z = z + edgeZ;
           mN.castShadow = mN.receiveShadow = mS.castShadow = mS.receiveShadow = true;
           mapGroup.add(mN, mS);
+          addRoofCollider(mx, z - edgeZ, merlonW, parapetD, merlonTotalH);
+          addRoofCollider(mx, z + edgeZ, merlonW, parapetD, merlonTotalH);
         }
         const spanZ = Math.max(1.2, edgeZ * 2 - 1.6);
         const countZ = Math.max(2, Math.floor(spanZ / 1.45));
@@ -1982,6 +1985,8 @@
           mE.position.x = x + edgeX;
           mW.castShadow = mW.receiveShadow = mE.castShadow = mE.receiveShadow = true;
           mapGroup.add(mW, mE);
+          addRoofCollider(x - edgeX, mz, parapetD, merlonW, merlonTotalH);
+          addRoofCollider(x + edgeX, mz, parapetD, merlonW, merlonTotalH);
         }
         // 4 corner turrets anchored directly onto the parapet wall intersections
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
