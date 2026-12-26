@@ -1772,11 +1772,44 @@
       return tex;
     }
     const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
-    const cabinLogTex = t.propStyle === "manor" ? makeDreamBrickTexture("#3d291e", "#1d120c", 1, 1) : null;
+    function makeWeatheredPlankTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#211711"; ctx.fillRect(0, 0, 512, 512);
+      const boardH = 64;
+      const boards = ["#493020", "#563927", "#3e2a20", "#60412c", "#4a3021", "#38251c", "#65452e", "#432b20"];
+      for (let row = 0; row < 8; row++) {
+        const y = row * boardH;
+        const offset = (row % 2) * 38;
+        ctx.fillStyle = "#1c130f"; ctx.fillRect(0, y, 512, 5);
+        for (let x = -80; x < 560; x += 170) {
+          const bx = x + offset;
+          ctx.fillStyle = boards[(row + Math.floor((x + 80) / 170)) % boards.length];
+          ctx.fillRect(bx + 2, y + 5, 166, boardH - 7);
+          // Uneven age streaks and grain lines give each board a worn, hand-cut surface.
+          for (let g = 0; g < 5; g++) {
+            const gy = y + 12 + g * 10 + ((row + g) % 3);
+            ctx.strokeStyle = g % 2 ? "rgba(18,11,8,0.28)" : "rgba(190,145,94,0.16)";
+            ctx.lineWidth = g % 2 ? 2 : 1;
+            ctx.beginPath(); ctx.moveTo(bx + 8, gy); ctx.bezierCurveTo(bx + 48, gy - 3, bx + 105, gy + 3, bx + 160, gy - 1); ctx.stroke();
+          }
+          ctx.fillStyle = "rgba(12,8,6,0.65)";
+          ctx.beginPath(); ctx.arc(bx + 12, y + 14, 2.5, 0, Math.PI * 2); ctx.arc(bx + 156, y + 14, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(210,170,116,0.12)"; ctx.fillRect(bx + 4, y + 6, 160, 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 1);
+      if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      return tex;
+    }
+    const cabinPlankTex = t.propStyle === "manor" ? makeWeatheredPlankTexture() : null;
     const houseMat = t.propStyle === "dream"
       ? new THREE.MeshStandardMaterial({ map: dreamBrickTex, bumpMap: dreamBrickTex, bumpScale: 0.08, roughness: 0.72, transparent: true, opacity: 1 })
       : (t.propStyle === "manor"
-        ? new THREE.MeshStandardMaterial({ map: cabinLogTex, bumpMap: cabinLogTex, bumpScale: 0.14, roughness: 0.90, transparent: true, opacity: 1 })
+        ? new THREE.MeshStandardMaterial({ map: cabinPlankTex, bumpMap: cabinPlankTex, bumpScale: 0.22, roughness: 0.96, transparent: true, opacity: 1 })
         : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 }));
     const roofMat = new THREE.MeshStandardMaterial({ color: t.roofHex, roughness: 0.65, transparent: true, opacity: 1 });
     const doorMat = new THREE.MeshStandardMaterial({ color: t.doorHex, roughness: 0.65 });
@@ -1860,7 +1893,7 @@
         else addWall(x + hw, z, wallThick, d, yBase, storeyH, houseMat, true);
 
         if (sIdx > 0) {
-          const deckMat = roofMat.clone();
+          const deckMat = t.propStyle === "manor" ? houseMat.clone() : roofMat.clone();
           const deck = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.35, d - 0.3), deckMat);
           deck.position.set(x, yBase, z); deck.receiveShadow = true; mapGroup.add(deck);
           roofPlatforms.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, topY: yBase + 0.18, isBridge: false });
@@ -1870,8 +1903,16 @@
 
       const topH = storeys * storeyH;
       const rMat = roofMat.clone();
-      const hTrimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.15, transparent: true, opacity: 1 });
-      const hDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25, transparent: true, opacity: 1 });
+      if (t.propStyle === "manor" && cabinPlankTex) {
+        rMat.map = cabinPlankTex.clone();
+        rMat.map.needsUpdate = true;
+        rMat.map.repeat.set(Math.max(1, w / 5), Math.max(1, d / 5));
+        rMat.bumpMap = rMat.map; rMat.bumpScale = 0.16;
+        rMat.color.setHex(0xffffff); rMat.roughness = 0.98; rMat.metalness = 0;
+        rMat.needsUpdate = true;
+      }
+      const hTrimMat = new THREE.MeshStandardMaterial({ color: t.propStyle === "manor" ? 0x2b1b13 : 0xe2e8f0, roughness: t.propStyle === "manor" ? 0.92 : 0.55, metalness: t.propStyle === "manor" ? 0.0 : 0.15, transparent: true, opacity: 1 });
+      const hDarkMat = new THREE.MeshStandardMaterial({ color: t.propStyle === "manor" ? 0x26170f : 0x1e293b, roughness: t.propStyle === "manor" ? 0.94 : 0.65, metalness: t.propStyle === "manor" ? 0.0 : 0.25, transparent: true, opacity: 1 });
       const hWinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.65, roughness: 0.3, transparent: true, opacity: 1 });
       // Corner pilasters
       [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
@@ -1918,7 +1959,6 @@
         if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
         if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
-      const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
       const houseOccMats = [rMat, hTrimMat, hDarkMat, hWinMat];
       const addRoofCollider = (cx, cz, pw, pd, ph) => {
@@ -1929,41 +1969,19 @@
           blocksLOS: false
         });
       };
-      if (!isManorHut) {
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
-        const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
-        corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
-        roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
-      }
-      if (isManorHut) {
-        // Scary Realm: the hut silhouette IS the house roof (not a second hut placed on a flat roof).
-        const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96 });
-        const eaveMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94 });
-        const roofW = w + 1.0, roofD = d + 1.0;
-        const roofPeakH = Math.max(1.65, Math.min(2.65, Math.min(w, d) * 0.23));
-        // A four-sided pitched roof begins at the wall tops and rises to one compact ridge point.
-        const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(roofW, roofD) * 0.70, roofPeakH, 4), thatchMat);
-        hutRoof.scale.set(roofW / Math.max(roofW, roofD), 1, roofD / Math.max(roofW, roofD));
-        hutRoof.position.set(x, topH + roofPeakH * 0.48, z);
-        hutRoof.rotation.y = Math.PI / 4;
-        hutRoof.castShadow = true; hutRoof.receiveShadow = true;
-        mapGroup.add(hutRoof);
-        // Thin dark eaves visually join the pitched roof to the cabin walls; no raised deck or second hut.
-        const eaves = new THREE.Mesh(new THREE.BoxGeometry(roofW + 0.12, 0.16, roofD + 0.12), eaveMat);
-        eaves.position.set(x, topH + 0.04, z);
-        eaves.castShadow = true; eaves.receiveShadow = true;
-        mapGroup.add(eaves);
-        houseOccMats.push(thatchMat, eaveMat);
-        // Keep the roof's footprint available to the floor/occlusion system without creating a rooftop hut.
-        roofPlatforms.push({ minX: x - roofW * 0.5, maxX: x + roofW * 0.5, minZ: z - roofD * 0.5, maxZ: z + roofD * 0.5, topY: topH + 0.16, isBridge: false, isManorHut: true });
-      }
+      // One simple, walkable roof per house. Scary Realm uses weathered planks too;
+      // the separate rooftop hut / cone structure has been removed entirely.
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
+      const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
+      corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
+      roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
       occluders.push({
         cx: x, cz: z,
         minX: x - hw - 1.4, maxX: x + hw + 1.4,
         minZ: z - hd - 1.4, maxZ: z + hd + 1.4,
         isDeck: true,
         mats: houseOccMats,
-        topY: roofDeckY + (isManorHut ? 3.8 : 2.2),
+        topY: roofDeckY + 2.2,
         radius: Math.max(w, d) * 0.75 + 3
       });
       if (t.propStyle === "dream") {
@@ -4234,17 +4252,10 @@ function updateEnvironmentAnimations(dt) {
         const inFrontOfPlayer = t > 0.10 && t < 0.90;
         const playerAboveOccluder = me.y > (o.topY || 12) + 0.35;
         const heightBlocks = !playerAboveOccluder && (me.y + 1.65) < (o.topY || 12) && camY > (me.y + 0.35);
-        const insideDeckFootprint = o.minX !== undefined && me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
-        const underDeck = o.isDeck && insideDeckFootprint && me.y < (o.topY - 0.75);
-        const withinWallFootprint = o.minX !== undefined && closestX >= o.minX - 0.8 && closestX <= o.maxX + 0.8 && closestZ >= o.minZ - 0.8 && closestZ <= o.maxZ + 0.8;
-        // If the player is standing on this structure's roof, keep its roof opaque.
-        // Other structures between camera and player still fade normally.
-        const standingOnThisRoof = roofPlatforms.some(rp =>
-          me.x >= rp.minX && me.x <= rp.maxX && me.z >= rp.minZ && me.z <= rp.maxZ &&
-          Math.abs(me.y - rp.topY) < 0.82 && o.minX !== undefined &&
-          (rp.maxX >= o.minX - 0.8 && rp.minX <= o.maxX + 0.8 && rp.maxZ >= o.minZ - 0.8 && rp.minZ <= o.maxZ + 0.8)
-        );
-        if (!standingOnThisRoof && (underDeck || (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks))) {
+        const withinWallFootprint = o.minX === undefined || (closestX >= o.minX - 0.8 && closestX <= o.maxX + 0.8 && closestZ >= o.minZ - 0.8 && closestZ <= o.maxZ + 0.8);
+        // Fade only a structure that genuinely intersects the camera-to-character sightline.
+        // Being far away, standing on a roof, or merely being underneath a deck is not enough.
+        if (withinWallFootprint && distToRay < occRadius && inFrontOfPlayer && heightBlocks) {
           target = 0.18;
         }
       }
@@ -4319,7 +4330,7 @@ function updateEnvironmentAnimations(dt) {
     let onRamp = false, rampY = 0;
     for (const r of roofPlatforms) {
       if (p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ) {
-        const snapTol = r.isManorHut ? 2.6 : 1.35;
+        const snapTol = 1.35;
         // Only consider decks/roofs the player is actually on or jumping up onto
         if (p.y >= r.topY - snapTol && r.topY > floorY) {
           floorY = r.topY;
