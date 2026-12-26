@@ -46,7 +46,7 @@ html, body, #app, #lobby-screen, #game-screen {
     background: #0b0f14 !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    padding-top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+    padding-top: max(48px, calc(env(safe-area-inset-top, 0px) + 38px)) !important;
   }
   .hud-top .hud-frame,
   .hud-top .hud-clock,
@@ -74,7 +74,7 @@ html, body, #app, #lobby-screen, #game-screen {
 
 /* Solid top bar / scrim so iOS time & battery glyphs never blur into the game HUD */
 .lobby-top {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 14px) !important;
+  padding-top: max(48px, calc(env(safe-area-inset-top, 0px) + 38px)) !important;
   background: linear-gradient(180deg, rgba(8, 12, 20, 0.96) 0%, rgba(8, 12, 20, 0.86) 100%) !important;
 }
 .hud-top {
@@ -93,7 +93,7 @@ html, body, #app, #lobby-screen, #game-screen {
 }
 @media (display-mode: standalone) {
   .lobby-top {
-    padding-top: max(env(safe-area-inset-top, 0px), 28px) !important;
+    padding-top: max(48px, calc(env(safe-area-inset-top, 0px) + 38px)) !important;
     background: #080c14 !important;
   }
   .hud-top {

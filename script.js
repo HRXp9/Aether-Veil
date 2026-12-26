@@ -958,38 +958,42 @@
         ng.fillRect(bx + 2, by + 2, 60, 60);
       }
 
-      // TRON-style orthogonal bus traces (45-deg corners, varied widths, IC pads)
-      for (let tIdx = 0; tIdx < 46; tIdx++) {
-        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 32) * 16;
-        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 32) * 16;
+      // Simplified, clean orthogonal bus traces + store paths for electric pulse animation
+      window._neonTraces = [];
+      for (let tIdx = 0; tIdx < 24; tIdx++) {
+        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 16) * 32;
+        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 16) * 32;
         const isCyan = tIdx % 4 !== 0;
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.78)" : "rgba(249, 115, 22, 0.62)";
-        ng.lineWidth = tIdx % 5 === 0 ? 3.2 : 2.0;
+        const pts = [{ x, y }];
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.58)" : "rgba(249, 115, 22, 0.45)";
+        ng.lineWidth = tIdx % 4 === 0 ? 2.8 : 1.8;
         ng.beginPath();
         ng.moveTo(x, y);
-        const segs = 3 + Math.floor(pRand(tIdx * 7.1) * 4);
+        const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
         for (let s = 0; s < segs; s++) {
           const dir = Math.floor(pRand(tIdx * 13.7 + s * 29.3) * 4);
-          const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 4)) * 24;
+          const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 3)) * 32;
           if (dir === 0) x += len;
           else if (dir === 1) x -= len;
           else if (dir === 2) y += len;
           else y -= len;
-          x = Math.max(12, Math.min(500, x));
-          y = Math.max(12, Math.min(500, y));
+          x = Math.max(16, Math.min(496, x));
+          y = Math.max(16, Math.min(496, y));
           ng.lineTo(x, y);
+          pts.push({ x, y });
         }
         ng.stroke();
+        window._neonTraces.push({ pts, isCyan, speed: 0.22 + pRand(tIdx * 5.9) * 0.28, phase: pRand(tIdx * 8.3) });
         // Via pad & glowing terminal dot
         ng.fillStyle = isCyan ? "#67e8f9" : "#fdba74";
-        ng.beginPath(); ng.arc(x, y, 4.2, 0, Math.PI * 2); ng.fill();
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.35)" : "rgba(249, 115, 22, 0.3)";
-        ng.lineWidth = 1.5;
-        ng.beginPath(); ng.arc(x, y, 7.5, 0, Math.PI * 2); ng.stroke();
+        ng.beginPath(); ng.arc(x, y, 3.8, 0, Math.PI * 2); ng.fill();
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.3)" : "rgba(249, 115, 22, 0.25)";
+        ng.lineWidth = 1.4;
+        ng.beginPath(); ng.arc(x, y, 6.8, 0, Math.PI * 2); ng.stroke();
       }
 
-      // Scattered IC microchip silhouettes with pin rows
-      for (let mIdx = 0; mIdx < 7; mIdx++) {
+      // Fewer, cleaner IC microchip silhouettes with pin rows
+      for (let mIdx = 0; mIdx < 4; mIdx++) {
         const mx = 48 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
         const my = 48 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
         ng.fillStyle = "rgba(8, 47, 73, 0.85)";
@@ -1495,12 +1499,28 @@
     hemiLight.color.setHex(t.hemiSky); hemiLight.groundColor.setHex(t.hemiGround);
 
     const isNeonFloor = t.propStyle === "neon";
+    let neonEmissiveTex = null;
+    if (isNeonFloor) {
+      const ec = document.createElement("canvas");
+      ec.width = 512; ec.height = 512;
+      window._neonPulseCanvas = ec;
+      window._neonPulseCtx = ec.getContext("2d");
+      neonEmissiveTex = new THREE.CanvasTexture(ec);
+      neonEmissiveTex.wrapS = neonEmissiveTex.wrapT = THREE.RepeatWrapping;
+      neonEmissiveTex.repeat.set(8, 8);
+      window._neonPulseTex = neonEmissiveTex;
+    } else {
+      window._neonPulseCanvas = null;
+      window._neonPulseCtx = null;
+      window._neonPulseTex = null;
+    }
     const floorMat = new THREE.MeshStandardMaterial({
       map: makeFloorTexture(t.groundHex, t.propStyle),
       roughness: isNeonFloor ? 0.56 : 0.78,
       metalness: isNeonFloor ? 0.28 : 0.0,
-      emissive: isNeonFloor ? 0x0ea5e9 : 0x000000,
-      emissiveIntensity: isNeonFloor ? 0.14 : 0.0
+      emissive: isNeonFloor ? 0x38bdf8 : 0x000000,
+      emissiveMap: neonEmissiveTex,
+      emissiveIntensity: isNeonFloor ? 0.25 : 0.0
     });
     window._activeFloorMat = isNeonFloor ? floorMat : null;
     const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
@@ -1701,7 +1721,38 @@
       addTree(WORLD.halfW + 3.2, z - 2, t.treeLeaf, 1.15, false);
     }
 
-    const houseMat = new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
+    function makeDreamBrickTexture(baseHex, mortarHex, repeatX, repeatY) {
+      const bc = document.createElement("canvas");
+      bc.width = 256; bc.height = 256;
+      const bg = bc.getContext("2d");
+      bg.fillStyle = mortarHex;
+      bg.fillRect(0, 0, 256, 256);
+      const rows = 8, cols = 4;
+      const bh = 256 / rows, bw = 256 / cols;
+      const bRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (bw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const x = c * bw + offset;
+          const y = r * bh;
+          const shade = bRand(r * 13 + c * 7);
+          bg.fillStyle = baseHex;
+          bg.globalAlpha = 0.86 + shade * 0.14;
+          bg.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+          // Subtle fairy-tale top bevel highlight
+          bg.fillStyle = "rgba(255,255,255,0.22)";
+          bg.fillRect(x + 2, y + 2, bw - 4, 4);
+        }
+      }
+      bg.globalAlpha = 1;
+      const tex = new THREE.CanvasTexture(bc);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      return tex;
+    }
+    const houseMat = t.propStyle === "dream"
+      ? new THREE.MeshStandardMaterial({ map: makeDreamBrickTexture("#fce7f3", "#c4b5fd", 2, 1), roughness: 0.72, transparent: true, opacity: 1 })
+      : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
     const roofMat = new THREE.MeshStandardMaterial({ color: t.roofHex, roughness: 0.65, transparent: true, opacity: 1 });
     const doorMat = new THREE.MeshStandardMaterial({ color: t.doorHex, roughness: 0.65 });
     const bridgeMat = new THREE.MeshStandardMaterial({ color: t.bridgeColor, roughness: 0.7 });
@@ -1861,12 +1912,12 @@
         const dx = side === "west" ? x - hw : (side === "east" ? x + hw : x);
         const dz = side === "north" ? z - hd : (side === "south" ? z + hd : z);
         const pivot = new THREE.Group(); pivot.position.set(dx, 0, dz); pivot.rotation.y = isHoriz ? 0 : Math.PI / 2;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
-        leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap, storeyH, 0.45), doorMat);
+        leaf.position.set(0, storeyH * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
         pivot.add(leaf);
         // Door handle / knob & brass escutcheon at the swinging/latch edge (away from hinge)
         const knobMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.2 });
-        const latchX = -(doorGap - 0.2) * 0.40;
+        const latchX = -doorGap * 0.40;
         const knobFront = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), knobMat);
         knobFront.position.set(latchX, -0.12, 0.34);
         const knobBack = knobFront.clone();
@@ -1874,13 +1925,6 @@
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.62), knobMat);
         plate.position.set(latchX, -0.12, 0);
         leaf.add(knobFront, knobBack, plate);
-        // Perimeter door jamb & threshold sill for air-tight seal when closed
-        const jambMat = new THREE.MeshStandardMaterial({ color: t.propStyle === "manor" ? 0x291d18 : (t.propStyle === "dream" ? 0xe9d5ff : 0x0f172a), roughness: 0.75 });
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.16, wallThick + 0.34), jambMat);
-        sill.position.set(dx, 0.08, dz);
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.22, wallThick + 0.34), jambMat);
-        lintel.position.set(dx, storeyH - 0.10, dz);
-        mapGroup.add(sill, lintel);
         mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
         doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
@@ -1891,7 +1935,9 @@
     });
 
     t.towers.forEach(tw => {
-      const tMat = new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
+      const tMat = t.propStyle === "dream"
+        ? new THREE.MeshStandardMaterial({ map: makeDreamBrickTexture("#" + new THREE.Color(tw.color).getHexString(), "#e9d5ff", 1.5, Math.max(2, Math.round(tw.h / 4))), roughness: 0.70, transparent: true, opacity: 1 })
+        : new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(tw.w, tw.h, tw.d), tMat);
       body.position.set(tw.x, tw.h * 0.5, tw.z); body.castShadow = true; body.receiveShadow = true; mapGroup.add(body);
       const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 1 });
@@ -3636,7 +3682,34 @@ function updateEnvironmentAnimations(dt) {
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     if (window._activeFloorMat) {
-      window._activeFloorMat.emissiveIntensity = 0.14 + (Math.sin(t * 1.85) * 0.5 + 0.5) * 0.42;
+      // Subtle ambient breathing
+      window._activeFloorMat.emissiveIntensity = 0.22 + (Math.sin(t * 1.35) * 0.5 + 0.5) * 0.18;
+      // Traveling electric current pulses along the simplified circuit traces
+      if (window._neonPulseCtx && window._neonTraces && window._neonPulseTex) {
+        const ctx = window._neonPulseCtx;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
+        ctx.fillRect(0, 0, 512, 512);
+        for (const tr of window._neonTraces) {
+          const pts = tr.pts;
+          if (!pts || pts.length < 2) continue;
+          const totalSegs = pts.length - 1;
+          const prog = ((t * tr.speed + tr.phase) % 1.0) * totalSegs;
+          const si = Math.min(totalSegs - 1, Math.floor(prog));
+          const sf = prog - si;
+          const a = pts[si], b = pts[si + 1];
+          const px = a.x + (b.x - a.x) * sf;
+          const py = a.y + (b.y - a.y) * sf;
+          const grad = ctx.createRadialGradient(px, py, 1, px, py, 16);
+          grad.addColorStop(0, tr.isCyan ? "rgba(186, 255, 255, 0.95)" : "rgba(255, 220, 170, 0.95)");
+          grad.addColorStop(0.45, tr.isCyan ? "rgba(56, 189, 248, 0.55)" : "rgba(249, 115, 22, 0.55)");
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(px, py, 16, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        window._neonPulseTex.needsUpdate = true;
+      }
     }
     
     
