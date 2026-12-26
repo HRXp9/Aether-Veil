@@ -10,8 +10,8 @@
     1: {
       id: 1, name: "Ashen Manor", tag: "SCARY REALM",
       desc: "Single & multi-storey manor wings with stairs, flowing river & tombstones.",
-      sky: 0x3a244d, fog: 0x4b2e63, sunColor: 0xff9e44, sunIntensity: 2.9,
-      hemiSky: 0xc084fc, hemiGround: 0x2a1836, groundHex: "#493b5c",
+      sky: 0x4b3360, fog: 0x5d4175, sunColor: 0xffb366, sunIntensity: 3.3,
+      hemiSky: 0xd8b4fe, hemiGround: 0x3f294d, groundHex: "#5c4c70",
       waterColor: 0x7c3aed, bridgeColor: 0x78350f, treeLeaf: 0x1b4d3e, mtnColor: 0x5b4a78,
       houseHex: 0x4c3a69, roofHex: 0xea580c, doorHex: 0xf59e0b, lampColor: 0xfb923c,
       propStyle: "manor",
@@ -1209,7 +1209,7 @@
       const gx = (randDeco() * 2 - 1) * (WORLD.halfW - 3);
       const gz = (randDeco() * 2 - 1) * (WORLD.halfD - 3);
       const nearRiver = river.axis === "z" ? Math.abs(gx - river.pos) < river.width * 0.65 : Math.abs(gz - river.pos) < river.width * 0.65;
-      const onHouse = houseZones.some(h => gx >= h.minX - 1.5 && gx <= h.maxX + 1.5 && gz >= h.minZ - 1.5 && gz <= h.maxZ + 1.5);
+      const onHouse = houseZones.some(h => gx >= h.minX - 1.8 && gx <= h.maxX + 1.8 && gz >= h.minZ - 1.8 && gz <= h.maxZ + 1.8) || (typeof currentThemeTowers !== "undefined" && currentThemeTowers.some(tw => Math.abs(gx - tw.x) < tw.w * 0.5 + 1.8 && Math.abs(gz - tw.z) < tw.d * 0.5 + 1.8));
       if (nearRiver || onHouse) continue;
 
       if (style === "manor" && i % 15 === 0) {
@@ -1391,8 +1391,10 @@
   }
 
   let currentThemeId = 1;
+  let currentThemeTowers = [];
   function buildThemeMap(themeId) {
     currentThemeId = themeId;
+    currentThemeTowers = (THEMES[themeId] && THEMES[themeId].towers) ? THEMES[themeId].towers : [];
     const t = THEMES[themeId] || THEMES[1];
     scene.remove(mapGroup); mapGroup = new THREE.Group(); scene.add(mapGroup);
     wallColliders = []; occluders = []; stairRamps = []; roofPlatforms = []; houseZones = []; doors = [];
@@ -1440,8 +1442,8 @@
           if (nearBridge(rx, rz)) continue;
           const sc = 0.65 + rbRand(p * 7.3 + sIdx * 43) * 0.55;
           const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62 * sc, 1), (Math.round(p) + sIdx) % 2 === 0 ? bushMatA : bushMatB);
-          bush.scale.set(1.15, 0.72, 1.0);
-          bush.position.set(rx, 0.30 * sc, rz);
+          bush.scale.set(1.22, 0.58, 1.05);
+          bush.position.set(rx, 0.20 * sc, rz);
           bush.castShadow = true; bush.receiveShadow = true;
           mapGroup.add(bush);
           // Scattered flowers & leafy shoots nestled around the bushes
@@ -1478,8 +1480,8 @@
             new THREE.DodecahedronGeometry(0.68 * sc, 0),
             pick < 0.42 ? mudMatA : (pick < 0.74 ? mudMatB : mossMat)
           );
-          mound.scale.set(1.35, 0.28 + rbRand(p * 4.1 + sIdx) * 0.22, 1.15);
-          mound.position.set(rx, 0.11, rz);
+          mound.scale.set(1.45, 0.18 + rbRand(p * 4.1 + sIdx) * 0.12, 1.25);
+          mound.position.set(rx, 0.06, rz);
           mound.rotation.y = rbRand(p * 5.3 + sIdx) * Math.PI * 2;
           mound.receiveShadow = true;
           mapGroup.add(mound);
@@ -2044,7 +2046,7 @@
     return true;
   }
 
-  const viewRangeRing = new THREE.Mesh(new THREE.RingGeometry(SEEKER_VIEW_RANGE - 0.22, SEEKER_VIEW_RANGE + 0.22, 72), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.62 }));
+  const viewRangeRing = new THREE.Mesh(new THREE.RingGeometry(SEEKER_VIEW_RANGE - 0.14, SEEKER_VIEW_RANGE + 0.14, 96), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.58, depthWrite: false, depthTest: true }));
   viewRangeRing.rotation.x = -Math.PI / 2; viewRangeRing.visible = false; scene.add(viewRangeRing);
   const viewRangeFill = new THREE.Mesh(new THREE.CircleGeometry(SEEKER_VIEW_RANGE, 72), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.11 }));
   viewRangeFill.rotation.x = -Math.PI / 2; viewRangeFill.visible = false; scene.add(viewRangeFill);
