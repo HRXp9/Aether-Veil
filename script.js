@@ -45,9 +45,9 @@
         { x: 24, z: 13, w: 11, d: 9.5, storeys: 2, doors: ["north", "west"] }
       ],
       towers: [
-        { x: 0, z: 14, w: 5.4, d: 5.4, h: 7.8, color: 0xf9a8d4 },
-        { x: -24, z: -14, w: 4.8, d: 4.8, h: 5.6, color: 0xf9a8d4 },
-        { x: 24, z: -14, w: 4.8, d: 4.8, h: 6.6, color: 0xf9a8d4 }
+        { x: 0, z: 14, w: 5.4, d: 5.4, h: 7.8, color: 0x8b5cf6 },
+        { x: -24, z: -14, w: 4.8, d: 4.8, h: 5.6, color: 0x8b5cf6 },
+        { x: 24, z: -14, w: 4.8, d: 4.8, h: 6.6, color: 0x8b5cf6 }
       ],
       trees: [[-13, -15], [13, -15], [-31, -6], [31, -6], [-12, 14], [12, 14], [-30, 22], [30, 22]]
     },
@@ -921,8 +921,27 @@
       g.fillStyle = "rgba(255,255,255,0.22)";
       for (let i = 0; i < 60; i++) g.fillRect((i * 47) % 256, (i * 83) % 256, 6, 4);
     } else if (style === "neon") {
-      g.strokeStyle = "rgba(56, 189, 248, 0.25)"; g.lineWidth = 2;
-      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      // Base cyber deck panels
+      g.fillStyle = "rgba(15, 23, 42, 0.22)";
+      for (let px = 0; px < 256; px += 64) {
+        for (let py = 0; py < 256; py += 64) {
+          g.fillRect(px + 3, py + 3, 58, 58);
+        }
+      }
+      // Primary & secondary grid lines
+      g.strokeStyle = "rgba(56, 189, 248, 0.30)"; g.lineWidth = 2;
+      for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      g.strokeStyle = "rgba(34, 211, 238, 0.14)"; g.lineWidth = 1;
+      for (let i = 0; i <= 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      // Circuit traces & corner nodes
+      g.strokeStyle = "rgba(129, 140, 248, 0.36)"; g.lineWidth = 1.6;
+      for (let c = 0; c < 12; c++) {
+        const bx = (c * 53) % 192 + 16;
+        const by = (c * 89) % 192 + 16;
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 24, by); g.lineTo(bx + 32, by + 12); g.stroke();
+        g.fillStyle = "rgba(34, 211, 238, 0.55)";
+        g.beginPath(); g.arc(bx, by, 2.5, 0, Math.PI * 2); g.fill();
+      }
     } else {
       // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
       c.width = 512; c.height = 512;
@@ -1204,10 +1223,16 @@
     bladeGeo.translate(0, 0.625, 0);
 
     const randDeco = () => Math.random();
-    const decoCount = style === "dream" ? 260 : 160;
+    const cols = style === "dream" ? 18 : 14;
+    const rows = style === "dream" ? 14 : 11;
+    const cellW = (WORLD.halfW * 2 - 6) / cols;
+    const cellD = (WORLD.halfD * 2 - 6) / rows;
+    const decoCount = cols * rows;
     for (let i = 0; i < decoCount; i++) {
-      const gx = (randDeco() * 2 - 1) * (WORLD.halfW - 3);
-      const gz = (randDeco() * 2 - 1) * (WORLD.halfD - 3);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const gx = -(WORLD.halfW - 3) + (col + 0.15 + randDeco() * 0.70) * cellW;
+      const gz = -(WORLD.halfD - 3) + (row + 0.15 + randDeco() * 0.70) * cellD;
       const nearRiver = river.axis === "z" ? Math.abs(gx - river.pos) < river.width * 0.65 : Math.abs(gz - river.pos) < river.width * 0.65;
       const onHouse = houseZones.some(h => gx >= h.minX - 1.8 && gx <= h.maxX + 1.8 && gz >= h.minZ - 1.8 && gz <= h.maxZ + 1.8) || (typeof currentThemeTowers !== "undefined" && currentThemeTowers.some(tw => Math.abs(gx - tw.x) < tw.w * 0.5 + 1.8 && Math.abs(gz - tw.z) < tw.d * 0.5 + 1.8));
       if (nearRiver || onHouse) continue;
@@ -2048,7 +2073,7 @@
 
   const viewRangeRing = new THREE.Mesh(new THREE.RingGeometry(SEEKER_VIEW_RANGE - 0.14, SEEKER_VIEW_RANGE + 0.14, 96), new THREE.MeshBasicMaterial({ color: 0xfb7185, side: THREE.DoubleSide, transparent: true, opacity: 0.58, depthWrite: false, depthTest: true }));
   viewRangeRing.rotation.x = -Math.PI / 2; viewRangeRing.visible = false; scene.add(viewRangeRing);
-  const viewRangeFill = new THREE.Mesh(new THREE.CircleGeometry(SEEKER_VIEW_RANGE, 72), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.11 }));
+  const viewRangeFill = new THREE.Mesh(new THREE.CircleGeometry(SEEKER_VIEW_RANGE, 72), new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.0, depthWrite: false }));
   viewRangeFill.rotation.x = -Math.PI / 2; viewRangeFill.visible = false; scene.add(viewRangeFill);
   const pulseWaveRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.45, 64), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 }));
   pulseWaveRing.rotation.x = -Math.PI / 2; pulseWaveRing.visible = false; scene.add(pulseWaveRing);
@@ -3594,7 +3619,7 @@
     }
     const me = getMe(), seeker = m.players.find(p => p.role === "seeker");
 
-    if (seeker && !seeker.caught) { viewRangeRing.visible = true; viewRangeFill.visible = true; viewRangeRing.position.set(seeker.x, seeker.y + 0.08, seeker.z); viewRangeFill.position.set(seeker.x, seeker.y + 0.05, seeker.z); }
+    if (seeker && !seeker.caught) { viewRangeRing.visible = true; viewRangeFill.visible = false; viewRangeRing.position.set(seeker.x, seeker.y + 0.16, seeker.z); }
     else { viewRangeRing.visible = false; viewRangeFill.visible = false; }
 
     for (const p of m.players) {
@@ -4022,16 +4047,10 @@
           id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
         }));
         m.room.players = syncedRoster;
-        const explicitSeeker = syncedRoster.find(p => p.preferredRole === "seeker");
-        let replaySeekerId = explicitSeeker ? explicitSeeker.id : null;
-        if (!replaySeekerId) {
-          const autoPool = syncedRoster.filter(p => (p.preferredRole || "auto") === "auto");
-          const pool = autoPool.length > 0 ? autoPool : syncedRoster;
-          if (pool.length > 0) {
-            replaySeekerId = pool[Math.floor(Math.random() * pool.length)].id;
-          }
-        }
-        startMatch(m.room, { players: syncedRoster, seekerId: replaySeekerId, isReplay: true });
+        const resolvedReplay = resolveRoles(syncedRoster, null);
+        const replaySeeker = resolvedReplay.find(p => p.role === "seeker");
+        const replaySeekerId = replaySeeker ? replaySeeker.id : null;
+        startMatch(m.room, { players: resolvedReplay, seekerId: replaySeekerId, isReplay: true });
       }
     } else if (allGate) {
       resultOverlay.classList.add("hidden");
