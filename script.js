@@ -1918,6 +1918,7 @@
         if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
         if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
+      if (t.propStyle === "manor") {
       const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
       const houseOccMats = [rMat, hTrimMat, hDarkMat, hWinMat];
@@ -2028,7 +2029,7 @@
         mats: houseOccMats,
         topY: roofDeckY + (isManorHut ? 3.8 : 2.2),
         radius: Math.max(w, d) * 0.75 + 3
-      }); else if (t.propStyle === "dream") {
+      }); } else if (t.propStyle === "dream") {
         // Seamless castle battlement parapet + corner turrets merged along the same perimeter
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62, transparent: true, opacity: 1 });
         const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12, transparent: true, opacity: 1 });
