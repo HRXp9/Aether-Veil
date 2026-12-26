@@ -1006,8 +1006,8 @@
         ng.beginPath(); ng.arc(x, y, 2.0, 0, Math.PI * 2); ng.fill();
       }
 
-      // Softer IC microchip silhouettes so pulses & entities stay legible
-      for (let mIdx = 0; mIdx < 4; mIdx++) {
+      // Softer IC microchip silhouettes so pulses & entities stay legible (v131: fewer ground chipsets)
+      for (let mIdx = 0; mIdx < 1; mIdx++) {
         const mx = 40 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
         const my = 40 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
         ng.fillStyle = "rgba(8, 22, 38, 0.56)";
@@ -1918,10 +1918,7 @@
         if (st > 0 || !has("north")) addFramedWindow(x, winY, z - hd - 0.58, 0);
         if (st > 0 || !has("south")) addFramedWindow(x, winY, z + hd + 0.58, 0);
       }
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
-      const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
-      corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
-      roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
       const addRoofCollider = (cx, cz, pw, pd, ph) => {
         wallColliders.push({
@@ -1931,8 +1928,14 @@
           blocksLOS: false
         });
       };
-      if (t.propStyle === "manor") {
-        // Scary hut style: saddle-notched log corners, conical thatched/shingled hut roof, walkable south porch eave & stone chimney
+      if (!isManorHut) {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.48, d + 0.6), rMat);
+        const corniceH = new THREE.Mesh(new THREE.BoxGeometry(w + 0.86, 0.22, d + 0.86), hTrimMat);
+        corniceH.position.set(x, topH - 0.10, z); mapGroup.add(corniceH);
+        roof.position.set(x, topH + 0.26, z); roof.castShadow = true; roof.receiveShadow = true; mapGroup.add(roof);
+      }
+      if (isManorHut) {
+        // Scary hut style: replace the orange box roof beneath with a full-coverage walkable hut deck & thatched/shingled roof
         const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
         const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96, transparent: true, opacity: 1 });
         const shingleMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94, transparent: true, opacity: 1 });
@@ -1947,22 +1950,42 @@
             mapGroup.add(notch);
           });
         }
-        // Hut-like conical/domed thatched roof with ring collar & finial
-        const hutRadius = Math.max(w, d) * 0.66;
-        const hutPeakH = Math.min(3.4, Math.max(2.1, Math.min(w, d) * 0.30));
+        // Full-coverage hut deck & shingled cornice replacing the orange slab (characters can stand across the whole roof)
+        const deckW = w + 1.1, deckD = d + 1.1;
+        const deckCornice = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.24, 0.22, deckD + 0.24), logMat);
+        deckCornice.position.set(x, topH - 0.10, z);
+        deckCornice.castShadow = true; deckCornice.receiveShadow = true;
+        mapGroup.add(deckCornice);
+        const hutDeck = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.48, deckD), shingleMat);
+        hutDeck.position.set(x, topH + 0.26, z);
+        hutDeck.castShadow = true; hutDeck.receiveShadow = true;
+        mapGroup.add(hutDeck);
+        // Full-coverage hut rooftop (scaled to cover the entire roof footprint)
+        const maxDim = Math.max(w, d);
+        const hutRadius = maxDim * 0.78;
+        const hutPeakH = Math.min(3.2, Math.max(1.9, Math.min(w, d) * 0.26));
         const hutRoof = new THREE.Mesh(new THREE.ConeGeometry(hutRadius, hutPeakH, 12), thatchMat);
-        hutRoof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+        hutRoof.scale.set(w / maxDim, 1, d / maxDim);
         hutRoof.position.set(x, roofDeckY + hutPeakH * 0.48, z);
         hutRoof.castShadow = true; hutRoof.receiveShadow = true;
         mapGroup.add(hutRoof);
-        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.98, hutRadius * 1.03, 0.32, 12), shingleMat);
-        hutRim.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
-        hutRim.position.set(x, roofDeckY + 0.06, z);
+        const hutRim = new THREE.Mesh(new THREE.CylinderGeometry(hutRadius * 0.99, hutRadius * 1.05, 0.34, 12), shingleMat);
+        hutRim.scale.set(w / maxDim, 1, d / maxDim);
+        hutRim.position.set(x, roofDeckY + 0.08, z);
         hutRim.castShadow = true; hutRim.receiveShadow = true;
         mapGroup.add(hutRim);
         const hutFinial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), logMat);
         hutFinial.position.set(x, roofDeckY + hutPeakH + 0.04, z);
         mapGroup.add(hutFinial);
+        // Walkable standable hut rooftop platform covering the entire roof
+        roofPlatforms.push({
+          minX: x - deckW * 0.5,
+          maxX: x + deckW * 0.5,
+          minZ: z - deckD * 0.5,
+          maxZ: z + deckD * 0.5,
+          topY: roofDeckY + 0.24,
+          isBridge: false
+        });
         // Cabin porch eave overhang along south edge + support posts (walkable/standable top)
         const porchW = w + 0.9, porchH = 0.24, porchD = 1.65;
         const porchCenterZ = z + hd + 0.78;
