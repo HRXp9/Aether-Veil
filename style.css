@@ -964,29 +964,10 @@ html, body, #app, #lobby-screen, #game-screen {
 }
 
 
-/* Tidy stacked lobby header (title on top, controls row below) */
-.topbar, header.lobby-header, .lobby-head, .lobby-topbar {
-  display: flex;
-  flex-direction: column !important;
-  align-items: center !important;
-  gap: 10px !important;
-}
-.topbar-right, .lobby-actions, .lobby-controls, .header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
 
-
-/* Keep lobby header comfortably below the version pill */
-.version-badge {
-  top: max(12px, env(safe-area-inset-top)) !important;
-  right: max(14px, env(safe-area-inset-right)) !important;
-  z-index: 40;
-}
-.lobby-top, .topbar, header.lobby-header, .lobby-head, .lobby-topbar {
-  padding-top: max(62px, calc(env(safe-area-inset-top) + 48px)) !important;
+/* v121: Clean lobby header clearance below version badge without breaking controls */
+.lobby-top {
+  padding-top: max(36px, calc(env(safe-area-inset-top, 0px) + 28px)) !important;
+  overflow: visible !important;
+  max-height: none !important;
 }
