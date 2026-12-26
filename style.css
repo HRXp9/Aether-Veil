@@ -988,5 +988,5 @@ html, body, #app, #lobby-screen, #game-screen {
   z-index: 40;
 }
 .lobby-top, .topbar, header.lobby-header, .lobby-head, .lobby-topbar {
-  padding-top: max(48px, calc(env(safe-area-inset-top) + 38px)) !important;
+  padding-top: max(62px, calc(env(safe-area-inset-top) + 48px)) !important;
 }

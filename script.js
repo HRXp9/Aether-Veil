@@ -856,6 +856,31 @@
     lctx.fillStyle = sky; lctx.fillRect(0, 0, w, h);
   }
 
+  
+  function makeCastleBrickTexture(hexColor) {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = hexColor;
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    g.lineWidth = 2;
+    const rows = 8, bh = 256 / rows, bw = 64;
+    for (let r = 0; r < rows; r++) {
+      const y = r * bh;
+      const off = (r % 2) * (bw / 2);
+      g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+      for (let x = off - bw; x <= 256; x += bw) {
+        g.fillStyle = ((r + Math.floor(x / bw)) % 3 === 0) ? "rgba(255,255,255,0.10)" : "rgba(139,92,246,0.08)";
+        g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + bh); g.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+  }
+
   function makeFloorTexture(hex, style) {
     const c = document.createElement("canvas"); c.width = 256; c.height = 256;
     const g = c.getContext("2d"); g.fillStyle = hex; g.fillRect(0, 0, 256, 256);
@@ -950,58 +975,39 @@
       ng.fillRect(0, 0, 512, 512);
       const pRand = (s) => { const v = Math.sin(s * 91.7 + 173.3) * 43758.5453; return v - Math.floor(v); };
 
-      // Subtle PCB substrate blocks
-      for (let i = 0; i < 24; i++) {
-        const bx = Math.floor(pRand(i * 3.1) * 8) * 64;
-        const by = Math.floor(pRand(i * 5.7) * 8) * 64;
-        ng.fillStyle = i % 3 === 0 ? "rgba(14, 165, 233, 0.12)" : "rgba(15, 23, 42, 0.45)";
-        ng.fillRect(bx + 2, by + 2, 60, 60);
+      // Clean, restrained grid lines
+      ng.strokeStyle = "rgba(14, 165, 233, 0.14)";
+      ng.lineWidth = 1.5;
+      for (let i = 0; i <= 512; i += 64) {
+        ng.beginPath(); ng.moveTo(i, 0); ng.lineTo(i, 512); ng.stroke();
+        ng.beginPath(); ng.moveTo(0, i); ng.lineTo(512, i); ng.stroke();
       }
 
-      // TRON-style orthogonal bus traces (45-deg corners, varied widths, IC pads)
-      for (let tIdx = 0; tIdx < 46; tIdx++) {
-        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 32) * 16;
-        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 32) * 16;
-        const isCyan = tIdx % 4 !== 0;
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.78)" : "rgba(249, 115, 22, 0.62)";
-        ng.lineWidth = tIdx % 5 === 0 ? 3.2 : 2.0;
+      // Simpler, cleaner TRON-style circuit traces
+      for (let tIdx = 0; tIdx < 22; tIdx++) {
+        let x = Math.floor(pRand(tIdx * 11.3 + 1) * 16) * 32;
+        let y = Math.floor(pRand(tIdx * 17.9 + 2) * 16) * 32;
+        const isCyan = tIdx % 5 !== 0;
+        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.62)" : "rgba(249, 115, 22, 0.45)";
+        ng.lineWidth = 2.2;
         ng.beginPath();
         ng.moveTo(x, y);
-        const segs = 3 + Math.floor(pRand(tIdx * 7.1) * 4);
+        const segs = 2 + Math.floor(pRand(tIdx * 7.1) * 3);
         for (let s = 0; s < segs; s++) {
           const dir = Math.floor(pRand(tIdx * 13.7 + s * 29.3) * 4);
-          const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 4)) * 24;
+          const len = (1 + Math.floor(pRand(tIdx * 19.1 + s * 5.3) * 3)) * 32;
           if (dir === 0) x += len;
           else if (dir === 1) x -= len;
           else if (dir === 2) y += len;
           else y -= len;
-          x = Math.max(12, Math.min(500, x));
-          y = Math.max(12, Math.min(500, y));
+          x = Math.max(16, Math.min(496, x));
+          y = Math.max(16, Math.min(496, y));
           ng.lineTo(x, y);
         }
         ng.stroke();
-        // Via pad & glowing terminal dot
+        // Glowing via node
         ng.fillStyle = isCyan ? "#67e8f9" : "#fdba74";
-        ng.beginPath(); ng.arc(x, y, 4.2, 0, Math.PI * 2); ng.fill();
-        ng.strokeStyle = isCyan ? "rgba(34, 211, 238, 0.35)" : "rgba(249, 115, 22, 0.3)";
-        ng.lineWidth = 1.5;
-        ng.beginPath(); ng.arc(x, y, 7.5, 0, Math.PI * 2); ng.stroke();
-      }
-
-      // Scattered IC microchip silhouettes with pin rows
-      for (let mIdx = 0; mIdx < 7; mIdx++) {
-        const mx = 48 + Math.floor(pRand(mIdx * 23.1 + 9) * 7) * 60;
-        const my = 48 + Math.floor(pRand(mIdx * 31.7 + 5) * 7) * 60;
-        ng.fillStyle = "rgba(8, 47, 73, 0.85)";
-        ng.strokeStyle = "rgba(56, 189, 248, 0.7)";
-        ng.lineWidth = 2;
-        ng.fillRect(mx, my, 36, 28);
-        ng.strokeRect(mx, my, 36, 28);
-        ng.fillStyle = "rgba(125, 211, 252, 0.85)";
-        for (let pin = 4; pin < 34; pin += 7) {
-          ng.fillRect(mx + pin, my - 4, 3, 4);
-          ng.fillRect(mx + pin, my + 28, 3, 4);
-        }
+        ng.beginPath(); ng.arc(x, y, 3.8, 0, Math.PI * 2); ng.fill();
       }
     } else {
       // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
@@ -1830,6 +1836,7 @@
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 1.56), hTrimMat);
         cap.position.set(x + hw * 0.48, topH + 2.32, z - hd * 0.32);
         mapGroup.add(chim, cap);
+        walls.push({ minX: x + hw * 0.48 - 0.75, maxX: x + hw * 0.48 + 0.75, minZ: z - hd * 0.32 - 0.75, maxZ: z - hd * 0.32 + 0.75, minY: topH, maxY: topH + 2.6 });
       } else if (t.propStyle === "dream") {
         // Fairy-tale cupola turret + pastel flowerbox trim
         const cupMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.65 });
@@ -1838,6 +1845,7 @@
         const spire = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.45, 8), rMat);
         spire.position.set(x, topH + 2.25, z); spire.castShadow = true;
         mapGroup.add(cupola, spire);
+        walls.push({ minX: x - 1.35, maxX: x + 1.35, minZ: z - 1.35, maxZ: z + 1.35, minY: topH, maxY: topH + 3.0 });
       } else if (t.propStyle === "neon") {
         // Cyber rooftop relay spire + glowing status bar
         const mastMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.28 });
@@ -1847,6 +1855,8 @@
         const bar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.52, 0.16, 0.16), barMat);
         bar.position.set(x, topH + 0.56, z + hd * 0.42);
         mapGroup.add(mast, bar);
+        walls.push({ minX: x - hw * 0.55 - 0.35, maxX: x - hw * 0.55 + 0.35, minZ: z - hd * 0.45 - 0.35, maxZ: z - hd * 0.45 + 0.35, minY: topH, maxY: topH + 2.8 });
+        walls.push({ minX: x - w * 0.26, maxX: x + w * 0.26, minZ: z + hd * 0.42 - 0.2, maxZ: z + hd * 0.42 + 0.2, minY: topH, maxY: topH + 1.2 });
       }
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
       occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
@@ -1861,8 +1871,8 @@
         const dx = side === "west" ? x - hw : (side === "east" ? x + hw : x);
         const dz = side === "north" ? z - hd : (side === "south" ? z + hd : z);
         const pivot = new THREE.Group(); pivot.position.set(dx, 0, dz); pivot.rotation.y = isHoriz ? 0 : Math.PI / 2;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap - 0.2, storeyH - 0.4, 0.45), doorMat);
-        leaf.position.set(0, (storeyH - 0.4) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.14, storeyH - 0.04, 0.62), doorMat);
+        leaf.position.set(0, (storeyH - 0.04) * 0.5, 0); leaf.castShadow = true; leaf.receiveShadow = true;
         pivot.add(leaf);
         // Door handle / knob & brass escutcheon at the swinging/latch edge (away from hinge)
         const knobMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xd97706, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.2 });
@@ -1874,13 +1884,6 @@
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.62), knobMat);
         plate.position.set(latchX, -0.12, 0);
         leaf.add(knobFront, knobBack, plate);
-        // Perimeter door jamb & threshold sill for air-tight seal when closed
-        const jambMat = new THREE.MeshStandardMaterial({ color: t.propStyle === "manor" ? 0x291d18 : (t.propStyle === "dream" ? 0xe9d5ff : 0x0f172a), roughness: 0.75 });
-        const sill = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.16, wallThick + 0.34), jambMat);
-        sill.position.set(dx, 0.08, dz);
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorGap + 0.76, 0.22, wallThick + 0.34), jambMat);
-        lintel.position.set(dx, storeyH - 0.10, dz);
-        mapGroup.add(sill, lintel);
         mapGroup.add(pivot);
         const outDir = isHoriz ? (dz >= z ? 1 : -1) : (dx >= x ? 1 : -1);
         doors.push({ id: `door_${idx}_${dIdx}`, x: dx, z: dz, isHoriz, outDir, width: doorGap, height: storeyH, roofY: topH, open: false, openAnim: 0, pivot, leaf });
@@ -1891,7 +1894,7 @@
     });
 
     t.towers.forEach(tw => {
-      const tMat = new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
+      const tMat = new THREE.MeshStandardMaterial({ color: tw.color, map: t.propStyle === "dream" ? makeCastleBrickTexture("#a78bfa") : null, roughness: 0.72, transparent: true, opacity: 1 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(tw.w, tw.h, tw.d), tMat);
       body.position.set(tw.x, tw.h * 0.5, tw.z); body.castShadow = true; body.receiveShadow = true; mapGroup.add(body);
       const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 1 });
@@ -3636,7 +3639,11 @@ function updateEnvironmentAnimations(dt) {
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
     if (window._activeFloorMat) {
-      window._activeFloorMat.emissiveIntensity = 0.14 + (Math.sin(t * 1.85) * 0.5 + 0.5) * 0.42;
+      window._activeFloorMat.emissiveIntensity = 0.08 + (Math.sin(t * 1.25) * 0.5 + 0.5) * 0.16;
+      if (window._activeFloorMat.map) {
+        window._activeFloorMat.map.offset.x = (t * 0.015) % 1;
+        window._activeFloorMat.map.offset.y = (t * 0.012) % 1;
+      }
     }
     
     
