@@ -3342,7 +3342,26 @@
     }
   }
 
-  function updateEnvironmentAnimations(dt) {
+    function clampFlyerOutsideHouses(nx, nz, bx, bz, radius) {
+    if (!houseZones || !houseZones.length) return { x: nx, z: nz };
+    let ox = nx, oz = nz;
+    for (const h of houseZones) {
+      if (ox >= h.minX - 0.8 && ox <= h.maxX + 0.8 && oz >= h.minZ - 0.8 && oz <= h.maxZ + 0.8) {
+        const dl = Math.abs(ox - (h.minX - 0.8));
+        const dr = Math.abs((h.maxX + 0.8) - ox);
+        const dt = Math.abs(oz - (h.minZ - 0.8));
+        const db = Math.abs((h.maxZ + 0.8) - oz);
+        const m = Math.min(dl, dr, dt, db);
+        if (m === dl) ox = h.minX - 0.9;
+        else if (m === dr) ox = h.maxX + 0.9;
+        else if (m === dt) oz = h.minZ - 0.9;
+        else oz = h.maxZ + 0.9;
+      }
+    }
+    return { x: ox, z: oz };
+  }
+
+function updateEnvironmentAnimations(dt) {
     const t = state.time;
     if (riverTex) {
       riverTex.offset.y -= dt * 0.16;
