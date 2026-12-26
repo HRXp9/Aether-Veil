@@ -962,3 +962,20 @@ html, body, #app, #lobby-screen, #game-screen {
   border: 1px solid rgba(148, 163, 184, 0.35);
   pointer-events: none;
 }
+
+
+/* Tidy stacked lobby header (title on top, controls row below) */
+.topbar, header.lobby-header, .lobby-head, .lobby-topbar {
+  display: flex;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+.topbar-right, .lobby-actions, .lobby-controls, .header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}

@@ -1460,7 +1460,15 @@
     sunOrb.material.color.setHex(t.sunColor);
     hemiLight.color.setHex(t.hemiSky); hemiLight.groundColor.setHex(t.hemiGround);
 
-    const floorMat = new THREE.MeshStandardMaterial({ map: makeFloorTexture(t.groundHex, t.propStyle), roughness: 0.78 });
+    const isNeonFloor = t.propStyle === "neon";
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: makeFloorTexture(t.groundHex, t.propStyle),
+      roughness: isNeonFloor ? 0.56 : 0.78,
+      metalness: isNeonFloor ? 0.28 : 0.0,
+      emissive: isNeonFloor ? 0x0ea5e9 : 0x000000,
+      emissiveIntensity: isNeonFloor ? 0.14 : 0.0
+    });
+    window._activeFloorMat = isNeonFloor ? floorMat : null;
     const ground = new THREE.Mesh(new THREE.BoxGeometry(WORLD.halfW * 2 + 44, 1.5, WORLD.halfD * 2 + 44), floorMat);
     ground.position.set(0, -0.75, 0); ground.receiveShadow = true; mapGroup.add(ground);
 
@@ -1678,7 +1686,13 @@
       deck.position.set(b.x, b.h * 0.5, b.z); deck.castShadow = true; deck.receiveShadow = true; mapGroup.add(deck);
       // Side railings along bridge edges + underside support beam
       const railY = b.h * 0.5 + 0.62;
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.25 });
+      const railMat = new THREE.MeshStandardMaterial({
+        color: t.propStyle === "manor" ? 0x451a03 : (t.propStyle === "dream" ? 0xfce7f3 : 0x0f172a),
+        roughness: t.propStyle === "neon" ? 0.30 : 0.72,
+        metalness: t.propStyle === "neon" ? 0.75 : 0.10,
+        emissive: t.propStyle === "neon" ? 0x0284c7 : 0x000000,
+        emissiveIntensity: t.propStyle === "neon" ? 0.35 : 0.0
+      });
       const beam = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.94, 0.32, b.d * 0.86), railMat);
       beam.position.set(b.x, b.h * 0.5 - 0.36, b.z); mapGroup.add(beam);
       if (b.w >= b.d) {
@@ -3554,6 +3568,9 @@ function updateEnvironmentAnimations(dt) {
       riverTex.offset.x = Math.sin(t * 0.6) * 0.055 + Math.cos(t * 1.15) * 0.022;
     }
     if (riverMesh) { riverMesh.position.y = 0.02 + Math.sin(t * 2.1) * 0.032 + Math.cos(t * 3.4) * 0.012; }
+    if (window._activeFloorMat) {
+      window._activeFloorMat.emissiveIntensity = 0.10 + (Math.sin(t * 1.45) * 0.5 + 0.5) * 0.12;
+    }
     
     
     if (neonDrones && neonDrones.length) {
