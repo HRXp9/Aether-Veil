@@ -1978,13 +1978,13 @@
         const hutFinial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), logMat);
         hutFinial.position.set(x, roofDeckY + hutPeakH + 0.04, z);
         mapGroup.add(hutFinial);
-        // Integrated walkable hut rooftop platform covering the entire roof
+        // Walkable standable hut rooftop platform covering the entire roof (hut acts as the rooftop itself)
         roofPlatforms.push({
           minX: x - deckW * 0.5,
           maxX: x + deckW * 0.5,
           minZ: z - deckD * 0.5,
           maxZ: z + deckD * 0.5,
-          topY: roofDeckY + 0.50,
+          topY: roofDeckY + hutPeakH * 0.65,
           isBridge: false,
           isManorHut: true
         });
@@ -2102,6 +2102,7 @@
         const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38, transparent: true, opacity: 1 });
         const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.28, transparent: true, opacity: 1 });
         const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25, transparent: true, opacity: 1 });
+        houseOccMats.push(hullMat, trimMat, ledMat);
         // Shift HVAC/chimney-style pod to the far corner edge away from the central chipset
         const podX = x + hw * 0.72, podZ = z - hd * 0.68;
         const podW = Math.min(1.85, w * 0.22), podD = Math.min(1.65, d * 0.22);
@@ -2119,6 +2120,7 @@
         const pkgMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32, transparent: true, opacity: 1 });
         const dieMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.90, roughness: 0.22, transparent: true, opacity: 1 });
         const pinMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.2, transparent: true, opacity: 1 });
+        houseOccMats.push(pkgMat, dieMat, pinMat);
         const pkgW = Math.min(w * 0.52, 4.4), pkgD = Math.min(d * 0.52, 4.4);
         const pkg = new THREE.Mesh(new THREE.BoxGeometry(pkgW, 0.16, pkgD), pkgMat);
         pkg.position.set(x, roofDeckY + 0.08, z);
@@ -2137,7 +2139,7 @@
         // Rooftop etched circuit lines radiating from the chipset with 90-degree doglegs (high-contrast cyan)
         const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.75, roughness: 0.18, metalness: 0.1, transparent: true, opacity: 1 });
         const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xf97316, emissiveIntensity: 1.15, roughness: 0.22, metalness: 0.18, transparent: true, opacity: 1 });
-        houseOccMats.push(hullMat, trimMat, ledMat, pkgMat, dieMat, pinMat, traceCyanMat, traceAmberMat);
+        houseOccMats.push(traceCyanMat, traceAmberMat);
         const lineW = 0.13, lineH = 0.04, lineY = roofDeckY + 0.032;
         const reachZ = Math.max(0.6, Math.min(hd * 0.82, 7.8) - pkgD * 0.5);
         const reachX = Math.max(0.6, Math.min(hw * 0.82, 7.8) - pkgW * 0.5);
