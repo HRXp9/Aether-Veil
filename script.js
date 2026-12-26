@@ -2017,7 +2017,7 @@
         const chipGroup = new THREE.Group();
         const pkgMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32 });
         const dieMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.90, roughness: 0.22 });
-        const pinMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7, metalness: 0.85, roughness: 0.25 });
+        const pinMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.2 });
         const pkgW = Math.min(w * 0.52, 4.4), pkgD = Math.min(d * 0.52, 4.4);
         const pkg = new THREE.Mesh(new THREE.BoxGeometry(pkgW, 0.16, pkgD), pkgMat);
         pkg.position.set(x, roofDeckY + 0.08, z);
@@ -2033,10 +2033,10 @@
           pBack.position.z = z - pkgD * 0.5 - 0.16;
           chipGroup.add(pFront, pBack);
         }
-        // Rooftop thin etched circuit lines radiating from the chipset with 90-degree doglegs
-        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.7 });
-        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 0.65, roughness: 0.3, metalness: 0.6 });
-        const lineW = 0.08, lineH = 0.025, lineY = roofDeckY + 0.02;
+        // Rooftop etched circuit lines radiating from the chipset with 90-degree doglegs (high-contrast cyan)
+        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.75, roughness: 0.18, metalness: 0.1 });
+        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xf97316, emissiveIntensity: 1.15, roughness: 0.22, metalness: 0.18 });
+        const lineW = 0.13, lineH = 0.04, lineY = roofDeckY + 0.032;
         const reachZ = Math.max(0.6, Math.min(hd * 0.82, 7.8) - pkgD * 0.5);
         const reachX = Math.max(0.6, Math.min(hw * 0.82, 7.8) - pkgW * 0.5);
         const addLineSeg = (sx, sz, ex, ez, mat) => {
@@ -2158,9 +2158,9 @@
         spire.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 1.35, tw.z + sz * (tw.d * 0.42));
         mapGroup.add(spire);
       } else if (t.propStyle === "neon") {
-        // 4 Tesla poles at tower corners with stacked insulator rings & glowing spark tips
+        // 4 Tesla poles at tower corners with stacked insulator rings, glowing spark tips & electricity arcs
         const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.8 });
-        const ringMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.35, roughness: 0.22, metalness: 0.6 });
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x00f5ff, emissiveIntensity: 1.55, roughness: 0.2, metalness: 0.35 });
         const px = tw.x + sx * (tw.w * 0.40);
         const pz = tw.z + sz * (tw.d * 0.40);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, 2.7, 8), baseMat);
@@ -2173,12 +2173,42 @@
           ring.position.set(px, tw.h + 0.72 + ri * 0.58, pz);
           mapGroup.add(ring);
         }
+        const topY = tw.h + 2.72;
         const topTorus = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.11, 8, 18), ringMat);
         topTorus.rotation.x = Math.PI / 2;
-        topTorus.position.set(px, tw.h + 2.72, pz);
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-        spark.position.set(px, tw.h + 2.72, pz);
-        mapGroup.add(topTorus, spark);
+        topTorus.position.set(px, topY, pz);
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.20, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        spark.position.set(px, topY, pz);
+        const auraMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+        const aura = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), auraMat);
+        aura.position.set(px, topY, pz);
+        mapGroup.add(topTorus, spark, aura);
+        if (!window._teslaSparks) window._teslaSparks = [];
+        window._teslaSparks.push({ spark, aura, phase: Math.random() * Math.PI * 2 });
+        // Connect vertical crackle arc from top torus down toward the lowest insulator ring
+        if (!window._teslaArcs) window._teslaArcs = [];
+        const arcSegs = 6;
+        const createArc = (a, b, color, jitter, opacity) => {
+          const positions = new Float32Array((arcSegs + 1) * 3);
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+          const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+          const line = new THREE.Line(geo, mat);
+          mapGroup.add(line);
+          window._teslaArcs.push({ line, geo, mat, a, b, segs: arcSegs, jitter, baseOpacity: opacity, phase: Math.random() * 10 });
+        };
+        createArc({ x: px + 0.28, y: topY, z: pz }, { x: px + 0.46, y: tw.h + 0.72, z: pz }, 0x67e8f9, 0.28, 0.85);
+        if (!tw._teslaTips) tw._teslaTips = [];
+        tw._teslaTips.push({ x: px, y: topY, z: pz });
+        if (tw._teslaTips.length === 4) {
+          const tips = tw._teslaTips;
+          // Connect the 4 corner tips in a perimeter loop for crackling inter-pole arcs
+          const edges = [[0, 1], [1, 3], [3, 2], [2, 0]];
+          edges.forEach(([i, j]) => {
+            createArc(tips[i], tips[j], 0x38bdf8, 0.55, 0.78);
+            createArc(tips[i], tips[j], 0xe0f2fe, 0.34, 0.92);
+          });
+        }
       }
       });
       // Glowing arched windows on front/back/sides
@@ -3927,6 +3957,35 @@ function updateEnvironmentAnimations(dt) {
           }
         }
         window._neonPulseTex.needsUpdate = true;
+      }
+      // Animated electricity arcs & crackling spark tips on futuristic tower Tesla poles
+      if (window._teslaArcs && window._teslaArcs.length) {
+        const updateJitter = ((Math.floor(t * 20)) !== (window._teslaLastTick || -1));
+        if (updateJitter) window._teslaLastTick = Math.floor(t * 20);
+        for (const arc of window._teslaArcs) {
+          if (!arc.line || !arc.line.parent) continue;
+          if (updateJitter) {
+            const arr = arc.geo.attributes.position.array;
+            for (let s = 0; s <= arc.segs; s++) {
+              const f = s / arc.segs;
+              const env = (s === 0 || s === arc.segs) ? 0 : Math.sin(f * Math.PI);
+              arr[s * 3] = arc.a.x + (arc.b.x - arc.a.x) * f + (Math.random() - 0.5) * 2 * arc.jitter * env;
+              arr[s * 3 + 1] = arc.a.y + (arc.b.y - arc.a.y) * f + (Math.random() - 0.5) * 2 * arc.jitter * env;
+              arr[s * 3 + 2] = arc.a.z + (arc.b.z - arc.a.z) * f + (Math.random() - 0.5) * 2 * arc.jitter * env;
+            }
+            arc.geo.attributes.position.needsUpdate = true;
+            arc.mat.opacity = arc.baseOpacity * (Math.random() > 0.18 ? (0.55 + Math.random() * 0.45) : 0.12);
+          }
+        }
+      }
+      if (window._teslaSparks && window._teslaSparks.length) {
+        for (const sp of window._teslaSparks) {
+          if (!sp.spark || !sp.spark.parent) continue;
+          const pulse = 0.85 + 0.35 * Math.sin(t * 14 + sp.phase);
+          sp.spark.scale.setScalar(pulse);
+          sp.aura.scale.setScalar(0.8 + 0.45 * Math.abs(Math.sin(t * 11 + sp.phase * 1.7)));
+          sp.aura.material.opacity = 0.28 + 0.32 * Math.abs(Math.sin(t * 16 + sp.phase));
+        }
       }
     }
     
