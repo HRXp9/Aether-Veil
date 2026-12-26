@@ -1804,33 +1804,33 @@
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#24180f"; ctx.fillRect(0, 0, 512, 512);
-      const boardW = 64;
-      const oak = ["#76502f", "#845b35", "#6b472b", "#91663d", "#795333", "#60402a", "#89603a", "#704a2d"];
-      for (let col = 0; col < 8; col++) {
+      const boardW = 128;
+      const oak = ["#76502f", "#845b35", "#6b472b", "#91663d"];
+      for (let col = 0; col < 4; col++) {
         const x = col * boardW;
         const tone = oak[(col * 5 + 2) % oak.length];
         ctx.fillStyle = "#20150e"; ctx.fillRect(x, 0, 5, 512);
         ctx.fillStyle = tone; ctx.fillRect(x + 3, 2, boardW - 6, 508);
         // Oak grain runs vertically along each plank, with irregular darker pores.
-        for (let g = 0; g < 10; g++) {
-          const gx = x + 8 + g * 5.2 + Math.sin(col * 1.7 + g) * 1.6;
-          ctx.strokeStyle = g % 3 === 0 ? "rgba(39,22,11,0.34)" : "rgba(225,181,119,0.16)";
-          ctx.lineWidth = g % 3 === 0 ? 2.2 : 1;
+        for (let g = 0; g < 14; g++) {
+          const gx = x + 14 + g * 7.2 + Math.sin(col * 1.7 + g) * 2.4;
+          ctx.strokeStyle = g % 3 === 0 ? "rgba(39,22,11,0.38)" : "rgba(225,181,119,0.19)";
+          ctx.lineWidth = g % 3 === 0 ? 3.2 : 1.6;
           ctx.beginPath();
           ctx.moveTo(gx, 4);
           ctx.bezierCurveTo(gx - 4, 145, gx + 4, 330, gx + Math.sin(g + col) * 2, 508);
           ctx.stroke();
         }
         // Subtle cathedral grain and occasional knots make the oak read as real timber.
-        const knotY = 92 + ((col * 73) % 320);
-        ctx.strokeStyle = "rgba(35,20,11,0.34)"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(x + 31, knotY, 5.5, 13, 0.08, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "rgba(218,171,111,0.24)"; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(x + 31, knotY, 2.6, 7, 0.08, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = "rgba(17,11,7,0.5)";
-        ctx.beginPath(); ctx.arc(x + 10, 10, 2.2, 0, Math.PI * 2); ctx.arc(x + 54, 10, 2.2, 0, Math.PI * 2);
-        ctx.arc(x + 10, 502, 2.2, 0, Math.PI * 2); ctx.arc(x + 54, 502, 2.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(235,193,137,0.13)"; ctx.fillRect(x + 5, 3, 2, 506);
+        const knotY = 92 + ((col * 113) % 320);
+        ctx.strokeStyle = "rgba(35,20,11,0.38)"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(x + 62, knotY, 9, 20, 0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(218,171,111,0.28)"; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.ellipse(x + 62, knotY, 4.5, 11, 0.08, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "rgba(17,11,7,0.48)";
+        ctx.beginPath(); ctx.arc(x + 12, 10, 3.2, 0, Math.PI * 2); ctx.arc(x + 116, 10, 3.2, 0, Math.PI * 2);
+        ctx.arc(x + 12, 502, 3.2, 0, Math.PI * 2); ctx.arc(x + 116, 502, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(235,193,137,0.16)"; ctx.fillRect(x + 7, 3, 3, 506);
       }
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1856,7 +1856,7 @@
         wallTex.needsUpdate = true;
         wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
         const horizSpan = w >= d ? w : d;
-        const tileW = t.propStyle === "manor" ? 1.35 : 4.0;
+        const tileW = t.propStyle === "manor" ? 14.0 : 4.0;
         const tileH = t.propStyle === "manor" ? 5.0 : 3.2;
         wallTex.repeat.set(Math.max(1, Math.round(horizSpan / tileW)), Math.max(1, Math.round(h / tileH)));
         mMat.map = wallTex;
@@ -4271,34 +4271,41 @@ function updateEnvironmentAnimations(dt) {
   function updateOccluders(me, dt) {
     if (!me) return;
     const hitsNow = new Set();
-    // Test the actual rendered camera sightline to the character, rather than
-    // estimating obstruction from a 2D distance to the camera/player segment.
-    // Multiple body-height targets prevent a wall from hiding the whole avatar.
-    const targets = [
-      new THREE.Vector3(me.x, me.y + 0.72, me.z),
-      new THREE.Vector3(me.x, me.y + 1.38, me.z),
-      new THREE.Vector3(me.x, me.y + 1.92, me.z)
-    ];
     camera.updateMatrixWorld(true);
     mapGroup.updateMatrixWorld(true);
     const origin = camera.position.clone();
-    for (const target of targets) {
-      const direction = target.clone().sub(origin);
-      const distance = direction.length();
-      if (distance < 0.5) continue;
-      direction.normalize();
-      losRaycaster.set(origin, direction);
-      losRaycaster.near = 0.12;
-      losRaycaster.far = Math.max(0.15, distance - 0.28);
-      const intersections = losRaycaster.intersectObject(mapGroup, true);
-      for (const hit of intersections) {
-        const obj = hit.object;
-        if (!obj || !obj.material || obj.userData.noLOSFade) continue;
-        hitsNow.add(obj);
+    // Sample a broad 3D envelope around the avatar. The wide horizontal fan
+    // deliberately catches the full wall/object face in front of the player,
+    // not just a tiny patch crossed by a single centre ray.
+    const horizontal = [-0.68, -0.34, 0, 0.34, 0.68];
+    const heights = [0.38, 1.28, 2.18];
+    const depthOffsets = [-0.30, 0, 0.30];
+    for (const h of heights) {
+      for (const dx of horizontal) {
+        for (const dz of depthOffsets) {
+          const target = new THREE.Vector3(me.x + dx, me.y + h, me.z + dz);
+          const direction = target.clone().sub(origin);
+          const distance = direction.length();
+          if (distance < 0.5) continue;
+          direction.normalize();
+          losRaycaster.set(origin, direction);
+          losRaycaster.near = 0.08;
+          losRaycaster.far = Math.max(0.15, distance - 0.16);
+          const intersections = losRaycaster.intersectObject(mapGroup, true);
+          for (const hit of intersections) {
+            const obj = hit.object;
+            if (!obj || !obj.isMesh || !obj.material || obj.userData.noLOSFade) continue;
+            // Never fade the enormous ground slab when a downward camera ray
+            // happens to skim it on the way to the character.
+            const gp = obj.geometry && obj.geometry.parameters;
+            if (gp && ((gp.width || 0) > WORLD.halfW * 1.5 || (gp.depth || 0) > WORLD.halfD * 1.5)) continue;
+            hitsNow.add(obj);
+          }
+        }
       }
     }
-    // Give each obstructing mesh its own temporary material clone. This avoids
-    // fading every tree/window that happens to share a source material.
+    // Fade complete meshes, not just the ray-hit pixels. This makes each
+    // obstructing wall section broadly see-through and restores it smoothly.
     for (const [obj, record] of Array.from(losFadedObjects.entries())) {
       if (!hitsNow.has(obj)) {
         obj.material = record.original;
@@ -4311,24 +4318,19 @@ function updateEnvironmentAnimations(dt) {
       if (!record) {
         const original = obj.material;
         const clones = Array.isArray(original) ? original.map(m => m.clone()) : [original.clone()];
-        clones.forEach(m => { m.transparent = true; m.depthWrite = false; m.needsUpdate = true; });
+        clones.forEach(m => {
+          m.transparent = true;
+          m.depthWrite = false;
+          m.opacity = Math.min(typeof m.opacity === "number" ? m.opacity : 1, 0.10);
+          m.needsUpdate = true;
+        });
         obj.material = Array.isArray(original) ? clones : clones[0];
         record = { original, clones };
         losFadedObjects.set(obj, record);
       }
       record.clones.forEach(mat => {
-        if (mat && typeof mat.opacity === "number") mat.opacity += (0.16 - mat.opacity) * Math.min(1, dt * 18);
+        if (mat && typeof mat.opacity === "number") mat.opacity += (0.10 - mat.opacity) * Math.min(1, dt * 22);
       });
-    }
-    // Keep legacy stair-only occluders compatible with the camera-view fade.
-    // They are also ray-tested above when represented by mapGroup meshes.
-    for (const st of stairOccludeMats) {
-      const target = 1.0;
-      for (const m of st.mats) {
-        if (hitsNow.has(m)) continue;
-        m.transparent = true;
-        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
-      }
     }
   }
 
