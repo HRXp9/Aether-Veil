@@ -944,31 +944,30 @@
         g.fill();
       }
     } else if (style === "neon") {
-      // High-contrast cyber deck panels
-      g.fillStyle = "rgba(15, 23, 42, 0.42)";
+      // Balanced cyber deck panels (clean, not distracting)
+      g.fillStyle = "rgba(15, 23, 42, 0.24)";
       for (let px = 0; px < 256; px += 64) {
         for (let py = 0; py < 256; py += 64) {
           g.fillRect(px + 3, py + 3, 58, 58);
-          g.strokeStyle = "rgba(56, 189, 248, 0.25)";
+          g.strokeStyle = "rgba(56, 189, 248, 0.12)";
           g.lineWidth = 1;
           g.strokeRect(px + 7, py + 7, 50, 50);
         }
       }
-      // Crisp primary & secondary grid lines
-      g.strokeStyle = "rgba(56, 189, 248, 0.58)"; g.lineWidth = 2.6;
+      // Subtle primary & secondary grid lines
+      g.strokeStyle = "rgba(56, 189, 248, 0.30)"; g.lineWidth = 1.8;
       for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      g.strokeStyle = "rgba(34, 211, 238, 0.28)"; g.lineWidth = 1.2;
-      for (let i = 0; i <= 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
-      // Bold glowing circuit traces & junction nodes
-      for (let c = 0; c < 18; c++) {
+      g.strokeStyle = "rgba(34, 211, 238, 0.10)"; g.lineWidth = 1;
+      for (let i = 0; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+      // Restrained circuit traces & nodes
+      for (let c = 0; c < 10; c++) {
         const bx = (c * 53) % 192 + 12;
         const by = (c * 89) % 192 + 12;
-        g.strokeStyle = c % 2 === 0 ? "rgba(34, 211, 238, 0.72)" : "rgba(129, 140, 248, 0.68)";
-        g.lineWidth = 2.2;
-        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 26, by); g.lineTo(bx + 36, by + 14); g.lineTo(bx + 54, by + 14); g.stroke();
-        g.fillStyle = "rgba(103, 232, 249, 0.92)";
-        g.beginPath(); g.arc(bx, by, 3.2, 0, Math.PI * 2); g.fill();
-        g.beginPath(); g.arc(bx + 54, by + 14, 2.6, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = c % 2 === 0 ? "rgba(34, 211, 238, 0.32)" : "rgba(129, 140, 248, 0.28)";
+        g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + 26, by); g.lineTo(bx + 36, by + 14); g.stroke();
+        g.fillStyle = "rgba(103, 232, 249, 0.42)";
+        g.beginPath(); g.arc(bx, by, 2.2, 0, Math.PI * 2); g.fill();
       }
     } else {
       // Irregular multi-layered organic manor ground (damp earth, moss, fallen leaves, pebbles)
@@ -2127,13 +2126,13 @@
     const g = new THREE.Group();
     const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
     const baseEmissiveIntensity = 0.32;
-    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.34, metalness: 0.35 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.65 });
-    const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.68, side: THREE.DoubleSide });
-    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.52 });
-    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.68 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : 0x1e293b, roughness: 0.5 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.52 });
+    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.68, metalness: 0.06 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.56, metalness: 0.14 });
+    const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.82, side: THREE.DoubleSide });
+    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.72 });
+    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.78 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : 0x1e293b, roughness: 0.72 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.68 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const eyeShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.58 });
@@ -3467,53 +3466,86 @@
 
   function navigateFlyer(entry, desiredX, desiredZ, dt, time) {
     const cur = entry.group.position;
-    let tx = desiredX, tz = desiredZ;
+    if (typeof entry.vx !== "number") entry.vx = 0;
+    if (typeof entry.vz !== "number") entry.vz = 0;
 
-    // If flyer is ever inside a house/tower/rooftop footprint, smoothly escape outward
-    if (isFlyerBlocked(cur.x, cur.z, 0.7)) {
-      const esc = escapeFlyerPos(cur.x, cur.z, 1.35);
-      entry.bx = esc.x + (Math.random() - 0.5) * 4;
-      entry.bz = esc.z + (Math.random() - 0.5) * 4;
-      tx = esc.x;
-      tz = esc.z;
-    } else if (isFlyerBlocked(tx, tz, 1.25)) {
-      const baseAngle = Math.atan2(desiredZ - cur.z, desiredX - cur.x);
-      let picked = null;
-      const offsets = [0.55, -0.55, 1.05, -1.05, 1.65, -1.65, Math.PI];
-      for (const off of offsets) {
-        const ang = baseAngle + off;
-        const cx = cur.x + Math.cos(ang) * 3.8;
-        const cz = cur.z + Math.sin(ang) * 3.8;
-        if (!isFlyerBlocked(cx, cz, 1.15)) {
-          picked = { x: cx, z: cz };
-          entry.bx = cx * 0.65 + entry.bx * 0.35;
-          entry.bz = cz * 0.65 + entry.bz * 0.35;
-          break;
+    // Gentle desired velocity toward orbit waypoint
+    let dvx = desiredX - cur.x;
+    let dvz = desiredZ - cur.z;
+
+    // Soft repulsive steering field around houses, towers & world bounds (smooth, no sudden jumps)
+    const addAvoid = (minX, maxX, minZ, maxZ, margin, weight) => {
+      const cx = Math.max(minX, Math.min(maxX, cur.x));
+      const cz = Math.max(minZ, Math.min(maxZ, cur.z));
+      const dx = cur.x - cx;
+      const dz = cur.z - cz;
+      const dist = Math.hypot(dx, dz);
+      if (dist < margin) {
+        if (dist > 0.001) {
+          const push = ((margin - dist) / margin) * weight;
+          dvx += (dx / dist) * push;
+          dvz += (dz / dist) * push;
+        } else {
+          // Exactly inside rectangle: nudge softly toward nearest face
+          const dl = Math.abs(cur.x - minX);
+          const dr = Math.abs(maxX - cur.x);
+          const dtFace = Math.abs(cur.z - minZ);
+          const dbFace = Math.abs(maxZ - cur.z);
+          const m = Math.min(dl, dr, dtFace, dbFace);
+          if (m === dl) dvx -= weight * 0.7;
+          else if (m === dr) dvx += weight * 0.7;
+          else if (m === dtFace) dvz -= weight * 0.7;
+          else dvz += weight * 0.7;
         }
       }
-      if (picked) {
-        tx = picked.x;
-        tz = picked.z;
-      } else {
-        const esc = escapeFlyerPos(cur.x, cur.z, 1.5);
-        tx = esc.x;
-        tz = esc.z;
+    };
+
+    if (houseZones && houseZones.length) {
+      for (const h of houseZones) {
+        const openDoorNear = Array.isArray(doors) && doors.some(d => d.open && Math.hypot(cur.x - d.x, cur.z - d.z) < (d.width || 2.2) + 1.4);
+        if (!openDoorNear) addAvoid(h.minX, h.maxX, h.minZ, h.maxZ, 2.2, 4.5);
+      }
+    }
+    if (typeof currentThemeTowers !== "undefined" && currentThemeTowers && currentThemeTowers.length) {
+      for (const tw of currentThemeTowers) {
+        addAvoid(tw.x - tw.w * 0.5, tw.x + tw.w * 0.5, tw.z - tw.d * 0.5, tw.z + tw.d * 0.5, 2.2, 4.5);
       }
     }
 
-    // 3D vertical wandering (random smooth up/down altitude changes)
-    if (typeof entry.targetY !== "number" || typeof entry.nextYAt !== "number" || time >= entry.nextYAt) {
-      entry.targetY = 2.0 + Math.random() * 5.8;
-      entry.nextYAt = time + 2.2 + Math.random() * 3.4;
+    // Clamp softly within world bounds
+    const bMargin = 3.5;
+    if (cur.x > WORLD.halfW - bMargin) dvx -= (cur.x - (WORLD.halfW - bMargin)) * 1.4;
+    if (cur.x < -(WORLD.halfW - bMargin)) dvx += (-(WORLD.halfW - bMargin) - cur.x) * 1.4;
+    if (cur.z > WORLD.halfD - bMargin) dvz -= (cur.z - (WORLD.halfD - bMargin)) * 1.4;
+    if (cur.z < -(WORLD.halfD - bMargin)) dvz += (-(WORLD.halfD - bMargin) - cur.z) * 1.4;
+
+    // Limit target velocity magnitude for consistent, calm cruising speed
+    const maxSpeed = 3.4;
+    const dLen = Math.hypot(dvx, dvz);
+    if (dLen > maxSpeed) {
+      dvx = (dvx / dLen) * maxSpeed;
+      dvz = (dvz / dLen) * maxSpeed;
     }
-    const yBlend = Math.min(1, dt * 1.45);
-    const waveY = Math.sin(time * 1.7 + entry.phase) * 0.55 + Math.cos(time * 0.85 + entry.phase * 1.3) * 0.25;
+
+    // Low-pass velocity damping removes all jitter
+    const vBlend = Math.min(1, dt * 2.6);
+    entry.vx += (dvx - entry.vx) * vBlend;
+    entry.vz += (dvz - entry.vz) * vBlend;
+
+    // 3D vertical wandering (smooth slow altitude changes)
+    if (typeof entry.targetY !== "number" || typeof entry.nextYAt !== "number" || time >= entry.nextYAt) {
+      entry.targetY = 2.0 + Math.random() * 5.6;
+      entry.nextYAt = time + 2.6 + Math.random() * 3.6;
+    }
+    const yBlend = Math.min(1, dt * 1.15);
+    const waveY = Math.sin(time * 1.4 + entry.phase) * 0.45 + Math.cos(time * 0.7 + entry.phase * 1.3) * 0.2;
     const ny = Math.max(1.6, Math.min(8.6, cur.y + ((entry.targetY + waveY) - cur.y) * yBlend));
 
-    const blend = Math.min(1, dt * 3.6);
-    const nx = cur.x + (tx - cur.x) * blend;
-    const nz = cur.z + (tz - cur.z) * blend;
-    return { x: nx, y: ny, z: nz };
+    return {
+      x: Math.max(-(WORLD.halfW - 1.8), Math.min(WORLD.halfW - 1.8, cur.x + entry.vx * dt)),
+      y: ny,
+      z: Math.max(-(WORLD.halfD - 1.8), Math.min(WORLD.halfD - 1.8, cur.z + entry.vz * dt))
+    };
   }
 function updateEnvironmentAnimations(dt) {
     const t = state.time;
