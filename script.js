@@ -928,7 +928,7 @@
         const radX = 12 + dRand(i * 2.3) * 32;
         const radY = 10 + dRand(i * 4.9) * 24;
         const pick = i % 3;
-        g.fillStyle = pick === 0 ? "rgba(167, 243, 208, 0.28)" : (pick === 1 ? "rgba(52, 211, 153, 0.16)" : "rgba(254, 240, 138, 0.14)");
+        g.fillStyle = pick === 0 ? "rgba(110, 231, 183, 0.44)" : (pick === 1 ? "rgba(16, 185, 129, 0.28)" : "rgba(253, 224, 71, 0.26)");
         g.beginPath();
         g.ellipse(rx, ry, radX, radY, dRand(i * 7.3) * Math.PI, 0, Math.PI * 2);
         g.fill();
@@ -938,7 +938,7 @@
         const px = dRand(p * 11.3 + 40) * 512;
         const py = dRand(p * 13.7 + 70) * 512;
         const pr = 1.6 + dRand(p * 17.1) * 2.8;
-        g.fillStyle = p % 7 === 0 ? "rgba(244, 114, 182, 0.36)" : (p % 11 === 0 ? "rgba(253, 224, 71, 0.34)" : "rgba(255, 255, 255, 0.26)");
+        g.fillStyle = p % 5 === 0 ? "rgba(236, 72, 153, 0.56)" : (p % 7 === 0 ? "rgba(250, 204, 21, 0.52)" : "rgba(255, 255, 255, 0.45)");
         g.beginPath();
         g.arc(px, py, pr, 0, Math.PI * 2);
         g.fill();
@@ -2121,56 +2121,106 @@
   function createHeroMesh(preset, isSeeker, playerName = "Player") {
     const g = new THREE.Group();
     const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
-    const baseEmissiveIntensity = 0.35;
-    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.36, metalness: 0.42 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.72 });
+    const baseEmissiveIntensity = 0.32;
+    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.34, metalness: 0.35 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.28, metalness: 0.65 });
     const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.68, side: THREE.DoubleSide });
-    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.55 });
-    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.7 });
-    const legGeo = new THREE.CylinderGeometry(0.16, 0.14, 0.72, 8);
-    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.24, 0.36, 0); legL.castShadow = true; g.add(legL);
-    const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.24, 0.36, 0); legR.castShadow = true; g.add(legR);
+    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.52 });
+    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.68 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : 0x1e293b, roughness: 0.5 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.52 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const eyeShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.58 });
+
+    // Tapered cartoon legs + rounded boots
+    const legGeo = new THREE.CapsuleGeometry(0.13, 0.42, 6, 10);
+    const legL = new THREE.Mesh(legGeo, legMat); legL.position.set(-0.23, 0.38, 0); legL.castShadow = true; g.add(legL);
+    const legR = new THREE.Mesh(legGeo, legMat); legR.position.set(0.23, 0.38, 0); legR.castShadow = true; g.add(legR);
+    const bootL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), bootMat); bootL.scale.set(1.0, 0.72, 1.35); bootL.position.set(0, -0.28, 0.06); legL.add(bootL);
+    const bootR = bootL.clone(); legR.add(bootR);
     g.userData.legL = legL;
     g.userData.legR = legR;
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.64, 1.25, 10), armorMat); torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+
+    // Rounded torso + collar scarf + flowing cape
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.52, 8, 12), armorMat);
+    torso.scale.set(1.16, 1.0, 0.96); torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
     g.userData.torso = torso;
-    const armGeo = new THREE.CylinderGeometry(0.13, 0.11, 0.68, 8);
-    const handGeo = new THREE.SphereGeometry(0.13, 8, 8);
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 });
-    const armL = new THREE.Group(); armL.position.set(-0.66, 1.56, 0);
-    const armLMesh = new THREE.Mesh(armGeo, armorMat); armLMesh.position.y = -0.26; armLMesh.castShadow = true; armL.add(armLMesh);
-    const handL = new THREE.Mesh(handGeo, skinMat); handL.position.y = -0.62; armL.add(handL);
-    const armR = new THREE.Group(); armR.position.set(0.66, 1.56, 0);
-    const armRMesh = new THREE.Mesh(armGeo, armorMat); armRMesh.position.y = -0.26; armRMesh.castShadow = true; armR.add(armRMesh);
-    const handR = new THREE.Mesh(handGeo, skinMat); handR.position.y = -0.62; armR.add(handR);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.09, 8, 18), trimMat);
+    collar.rotation.x = Math.PI / 2; collar.position.y = 1.66; g.add(collar);
+
+    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.02, 2, 3), capeMat);
+    cape.position.set(0, 1.15, -0.44); cape.rotation.x = 0.22; cape.castShadow = true; g.add(cape);
+
+    // Articulated cartoon arms + rounded mittens/hands
+    const armGeo = new THREE.CapsuleGeometry(0.11, 0.36, 6, 8);
+    const handGeo = new THREE.SphereGeometry(0.15, 10, 10);
+    const armL = new THREE.Group(); armL.position.set(-0.62, 1.54, 0);
+    const armLMesh = new THREE.Mesh(armGeo, armorMat); armLMesh.position.y = -0.24; armLMesh.castShadow = true; armL.add(armLMesh);
+    const handL = new THREE.Mesh(handGeo, skinMat); handL.position.y = -0.52; handL.castShadow = true; armL.add(handL);
+    const armR = new THREE.Group(); armR.position.set(0.62, 1.54, 0);
+    const armRMesh = new THREE.Mesh(armGeo, armorMat); armRMesh.position.y = -0.24; armRMesh.castShadow = true; armR.add(armRMesh);
+    const handR = new THREE.Mesh(handGeo, skinMat); handR.position.y = -0.52; handR.castShadow = true; armR.add(handR);
     g.add(armL); g.add(armR);
     g.userData.armL = armL;
     g.userData.armR = armR;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf6dccb, roughness: 0.52 })); head.position.y = 2.08; head.castShadow = true; g.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat); hair.position.set(0, 2.14, -0.06); g.add(hair);
+
+    // Sculpted cartoon head (slightly larger chibi proportions) + ears + expressive eyes + blush + hair tuft
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 2.14, 0);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 16), skinMat);
+    head.scale.set(1.06, 0.98, 1.0); head.castShadow = true; headGroup.add(head);
+
+    const earGeo = new THREE.SphereGeometry(0.13, 8, 8);
+    const earL = new THREE.Mesh(earGeo, skinMat); earL.scale.set(0.6, 1.1, 0.8); earL.position.set(-0.56, 0.0, 0); headGroup.add(earL);
+    const earR = earL.clone(); earR.position.set(0.56, 0.0, 0); headGroup.add(earR);
+
+    // Expressive eyes + catchlights (facing +Z forward)
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 10), eyeMat); eyeL.scale.set(1.0, 1.25, 0.65); eyeL.position.set(-0.20, 0.04, 0.50);
+    const eyeR = eyeL.clone(); eyeR.position.set(0.20, 0.04, 0.50);
+    const shineL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), eyeShineMat); shineL.position.set(-0.17, 0.09, 0.55);
+    const shineR = shineL.clone(); shineR.position.set(0.23, 0.09, 0.55);
+    const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), blushMat); blushL.scale.set(1.3, 0.65, 0.4); blushL.position.set(-0.34, -0.09, 0.44);
+    const blushR = blushL.clone(); blushR.position.set(0.34, -0.09, 0.44);
+    headGroup.add(eyeL, eyeR, shineL, shineR, blushL, blushR);
+
+    // Hair dome + front bangs + back tuft
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.61, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), hairMat);
+    hair.position.set(0, 0.07, -0.04); hair.castShadow = true; headGroup.add(hair);
+    for (let bi = -1; bi <= 1; bi++) {
+      const bang = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.30, 6), hairMat);
+      bang.position.set(bi * 0.21, 0.32, 0.47); bang.rotation.x = -0.68; headGroup.add(bang);
+    }
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), hairMat);
+    tuft.position.set(0, 0.26, -0.58); tuft.rotation.x = -1.15; headGroup.add(tuft);
+    g.add(headGroup);
+    g.userData.headGroup = headGroup;
+
     const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
     g.add(nameSprite);
+
     if (isSeeker) {
-      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hL.position.set(-0.42, 3.05, 0); hL.rotation.z = 0.32;
-      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.15, 6), trimMat); hR.position.set(0.42, 3.05, 0); hR.rotation.z = -0.32;
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.set(0, 3.72, 0);
+      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.96, 7), trimMat); hL.position.set(-0.40, 2.98, 0); hL.rotation.z = 0.32;
+      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.96, 7), trimMat); hR.position.set(0.40, 2.98, 0); hR.rotation.z = -0.32;
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.set(0, 3.68, 0);
       const auraRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 32), new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
       auraRing.rotation.x = -Math.PI / 2; auraRing.position.set(0, 0.14, 0);
       g.add(hL, hR, beacon, auraRing);
       g.userData.seekerAura = auraRing;
     } else {
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.06, 8, 24), trimMat); halo.position.set(0, 2.88, -0.08); g.add(halo);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.065, 8, 24), trimMat); halo.position.set(0, 2.96, -0.06); g.add(halo);
       const caughtRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.65, 28), new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
       caughtRing.rotation.x = -Math.PI / 2; caughtRing.position.set(0, 0.14, 0); caughtRing.visible = false;
       g.add(caughtRing);
       g.userData.caughtRing = caughtRing;
-      const caughtPin = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
-      caughtPin.position.set(0, 3.65, 0); caughtPin.visible = false;
+      const caughtPin = new THREE.Mesh(new THREE.OctahedronGeometry(0.44, 0), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
+      caughtPin.position.set(0, 3.62, 0); caughtPin.visible = false;
       g.add(caughtPin);
       g.userData.caughtPin = caughtPin;
-
     }
-    [armorMat, trimMat, capeMat, hairMat].forEach(m => {
+
+    [armorMat, trimMat, capeMat, hairMat, bootMat, skinMat].forEach(m => {
       m.userData = { baseEmissive: m.emissive ? m.emissive.getHex() : 0x000000, baseEmissiveIntensity: m.emissiveIntensity ?? 0 };
     });
 
@@ -2179,10 +2229,9 @@
     g.userData.isSeeker = isSeeker;
     g.userData.playerName = playerName;
     g.userData.lastCaughtState = false;
-    g.userData.materials = [armorMat, trimMat, capeMat, hairMat];
+    g.userData.materials = [armorMat, trimMat, capeMat, hairMat, bootMat, skinMat];
     return g;
   }
-
   const playerMeshes = new Map();
   function rebuildPlayerMeshes() {
     playerMeshes.forEach(m => scene.remove(m)); playerMeshes.clear();
@@ -3342,25 +3391,64 @@
     }
   }
 
-    function clampFlyerOutsideHouses(nx, nz, bx, bz, radius) {
-    if (!houseZones || !houseZones.length) return { x: nx, z: nz };
-    let ox = nx, oz = nz;
-    for (const h of houseZones) {
-      if (ox >= h.minX - 0.8 && ox <= h.maxX + 0.8 && oz >= h.minZ - 0.8 && oz <= h.maxZ + 0.8) {
-        const dl = Math.abs(ox - (h.minX - 0.8));
-        const dr = Math.abs((h.maxX + 0.8) - ox);
-        const dt = Math.abs(oz - (h.minZ - 0.8));
-        const db = Math.abs((h.maxZ + 0.8) - oz);
-        const m = Math.min(dl, dr, dt, db);
-        if (m === dl) ox = h.minX - 0.9;
-        else if (m === dr) ox = h.maxX + 0.9;
-        else if (m === dt) oz = h.minZ - 0.9;
-        else oz = h.maxZ + 0.9;
+    function isFlyerBlocked(x, z, pad = 1.25) {
+    // Check world bounds
+    if (Math.abs(x) > WORLD.halfW - 2.0 || Math.abs(z) > WORLD.halfD - 2.0) return true;
+    // Check towers (full height cylinder/box obstacle)
+    if (typeof currentThemeTowers !== "undefined" && currentThemeTowers && currentThemeTowers.length) {
+      for (const tw of currentThemeTowers) {
+        if (Math.abs(x - tw.x) < tw.w * 0.5 + pad && Math.abs(z - tw.z) < tw.d * 0.5 + pad) return true;
       }
     }
-    return { x: ox, z: oz };
+    // Check houses: allow entry ONLY if a door near (x, z) is currently open
+    if (houseZones && houseZones.length) {
+      for (const h of houseZones) {
+        if (x >= h.minX - pad && x <= h.maxX + pad && z >= h.minZ - pad && z <= h.maxZ + pad) {
+          const openDoorNear = Array.isArray(doors) && doors.some(d => d.open && Math.hypot(x - d.x, z - d.z) < (d.width || 2.2) + 1.4);
+          if (!openDoorNear) return true;
+        }
+      }
+    }
+    return false;
   }
 
+  function navigateFlyer(entry, desiredX, desiredZ, dt, time) {
+    const cur = entry.group.position;
+    let tx = desiredX, tz = desiredZ;
+    // If desired waypoint is inside an obstacle, gently steer around it using candidate headings
+    if (isFlyerBlocked(tx, tz, 1.35)) {
+      const baseAngle = Math.atan2(desiredZ - cur.z, desiredX - cur.x);
+      let picked = null;
+      const offsets = [0.55, -0.55, 1.05, -1.05, 1.65, -1.65, Math.PI];
+      for (const off of offsets) {
+        const ang = baseAngle + off;
+        const cx = cur.x + Math.cos(ang) * 3.2;
+        const cz = cur.z + Math.sin(ang) * 3.2;
+        if (!isFlyerBlocked(cx, cz, 1.25)) {
+          picked = { x: cx, z: cz };
+          entry.bx = cx * 0.5 + entry.bx * 0.5;
+          entry.bz = cz * 0.5 + entry.bz * 0.5;
+          break;
+        }
+      }
+      if (picked) {
+        tx = picked.x;
+        tz = picked.z;
+      } else {
+        // Softly drift back toward arena center so flyers never get stuck
+        tx = cur.x * 0.7;
+        tz = cur.z * 0.7;
+      }
+    }
+    // Smooth steering interpolation (zero teleporting)
+    const blend = Math.min(1, dt * 3.4);
+    const nx = cur.x + (tx - cur.x) * blend;
+    const nz = cur.z + (tz - cur.z) * blend;
+    if (!isFlyerBlocked(nx, nz, 0.9)) {
+      return { x: nx, z: nz };
+    }
+    return { x: cur.x, z: cur.z };
+  }
 function updateEnvironmentAnimations(dt) {
     const t = state.time;
     if (riverTex) {
@@ -3376,7 +3464,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
         const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
         const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-        const drPos = clampFlyerOutsideHouses(nx, nz, dr.bx, dr.bz, dr.radius); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
+        const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
         if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
         dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
       }
@@ -3387,7 +3475,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
         const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
         const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-        const btPos = clampFlyerOutsideHouses(nx, nz, bt.bx, bt.bz, bt.radius); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
+        const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
         if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 20 + bt.phase) * 0.9;
         bt.wL.rotation.z = -flap;
@@ -3400,7 +3488,7 @@ function updateEnvironmentAnimations(dt) {
         const nx = bf.bx + Math.sin(tt * 0.7) * bf.radius;
         const nz = bf.bz + Math.cos(tt * 0.5) * bf.radius;
         const dx = nx - bf.group.position.x, dz = nz - bf.group.position.z;
-        const bfPos = clampFlyerOutsideHouses(nx, nz, bf.bx, bf.bz, bf.radius); bf.group.position.set(bfPos.x, bf.by + Math.sin(tt * 1.8) * 0.45, bfPos.z);
+        const bfPos = navigateFlyer(bf, nx, nz, dt, state.time); bf.group.position.set(bfPos.x, bf.by + Math.sin(tt * 1.8) * 0.45, bfPos.z);
         if (Math.hypot(dx, dz) > 0.001) bf.group.rotation.y = Math.atan2(dx, dz);
         const flap = Math.sin(t * 16 + bf.phase) * 0.85;
         bf.wL.rotation.z = -flap;
@@ -4705,7 +4793,7 @@ function updateEnvironmentAnimations(dt) {
             const nx = bt.bx + Math.sin(tt * 0.65) * bt.radius;
             const nz = bt.bz + Math.cos(tt * 0.52) * bt.radius;
             const dx = nx - bt.group.position.x, dz = nz - bt.group.position.z;
-            const btPos = clampFlyerOutsideHouses(nx, nz, bt.bx, bt.bz, bt.radius); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
+            const btPos = navigateFlyer(bt, nx, nz, dt, state.time); bt.group.position.set(btPos.x, bt.by + Math.sin(tt * 1.6) * 0.65, btPos.z);
             if (Math.hypot(dx, dz) > 0.001) bt.group.rotation.y = Math.atan2(dx, dz);
             const flap = Math.sin(state.time * 20 + bt.phase) * 0.9;
             bt.wL.rotation.z = -flap;
@@ -4718,7 +4806,7 @@ function updateEnvironmentAnimations(dt) {
             const nx = dr.bx + Math.sin(tt * 0.55) * dr.radius;
             const nz = dr.bz + Math.cos(tt * 0.42) * dr.radius;
             const dx = nx - dr.group.position.x, dz = nz - dr.group.position.z;
-            const drPos = clampFlyerOutsideHouses(nx, nz, dr.bx, dr.bz, dr.radius); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
+            const drPos = navigateFlyer(dr, nx, nz, dt, state.time); dr.group.position.set(drPos.x, dr.by + Math.sin(tt * 1.3) * 0.35, drPos.z);
             if (Math.hypot(dx, dz) > 0.001) dr.group.rotation.y = Math.atan2(dx, dz);
             dr.ring.rotation.z += dt * 3.2; dr.group.rotation.y += Math.sin(state.time * 2.4 + dr.phase) * dt * 1.4;
           }
