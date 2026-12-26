@@ -1920,6 +1920,7 @@
       }
       const isManorHut = (t.propStyle === "manor");
       const roofDeckY = topH + 0.5;
+      const houseOccMats = [rMat, hTrimMat, hDarkMat, hWinMat];
       const addRoofCollider = (cx, cz, pw, pd, ph) => {
         wallColliders.push({
           minX: cx - pw * 0.5, maxX: cx + pw * 0.5,
@@ -1939,7 +1940,6 @@
         const logMat = new THREE.MeshStandardMaterial({ color: 0x2a1a12, roughness: 0.92, transparent: true, opacity: 1 });
         const thatchMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.96, transparent: true, opacity: 1 });
         const shingleMat = new THREE.MeshStandardMaterial({ color: 0x241d19, roughness: 0.94, transparent: true, opacity: 1 });
-        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95, transparent: true, opacity: 1 });
         const logCount = Math.max(4, Math.floor(topH / 0.82));
         for (let li = 0; li < logCount; li++) {
           const ly = 0.42 + li * 0.82;
@@ -1978,14 +1978,15 @@
         const hutFinial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), logMat);
         hutFinial.position.set(x, roofDeckY + hutPeakH + 0.04, z);
         mapGroup.add(hutFinial);
-        // Walkable standable hut rooftop platform covering the entire roof
+        // Integrated walkable hut rooftop platform covering the entire roof
         roofPlatforms.push({
           minX: x - deckW * 0.5,
           maxX: x + deckW * 0.5,
           minZ: z - deckD * 0.5,
           maxZ: z + deckD * 0.5,
-          topY: roofDeckY,
-          isBridge: false
+          topY: roofDeckY + 0.50,
+          isBridge: false,
+          isManorHut: true
         });
         // Cabin porch eave overhang along south edge + support posts (walkable/standable top)
         const porchW = w + 0.9, porchH = 0.24, porchD = 1.65;
@@ -2008,18 +2009,30 @@
           post.castShadow = true;
           mapGroup.add(post);
         });
-        // Weathered stone chimney (shares transparent material so roof occluder fades it too)
+        // Weathered stone chimney
+        const chimMat = new THREE.MeshStandardMaterial({ color: 0x3f3a36, roughness: 0.95, transparent: true, opacity: 1 });
         const cx = x + hw * 0.48, cz = z - hd * 0.32;
         const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.5, 1.35), chimMat);
         chim.position.set(cx, topH + 1.35, cz); chim.castShadow = true;
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.26, 1.62), logMat);
         cap.position.set(cx, topH + 2.65, cz);
         mapGroup.add(chim, cap);
+        houseOccMats.push(logMat, thatchMat, shingleMat, chimMat);
         addRoofCollider(cx, cz, 1.62, 1.62, 2.2);
-      } else if (t.propStyle === "dream") {
+      }
+      occluders.push({
+        cx: x, cz: z,
+        minX: x - hw - 1.4, maxX: x + hw + 1.4,
+        minZ: z - hd - 1.4, maxZ: z + hd + 1.4,
+        isDeck: true,
+        mats: houseOccMats,
+        topY: roofDeckY + (isManorHut ? 3.8 : 2.2),
+        radius: Math.max(w, d) * 0.75 + 3
+      }); else if (t.propStyle === "dream") {
         // Seamless castle battlement parapet + corner turrets merged along the same perimeter
-        const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
-        const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12 });
+        const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62, transparent: true, opacity: 1 });
+        const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12, transparent: true, opacity: 1 });
+        houseOccMats.push(merlonMat, merlonAccentMat);
         const parapetD = 0.56;
         const parapetBaseH = 0.34;
         const merlonH = 0.62, merlonW = 0.94;
@@ -2086,9 +2099,9 @@
         });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
-        const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38 });
-        const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.28 });
-        const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25 });
+        const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38, transparent: true, opacity: 1 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.28, transparent: true, opacity: 1 });
+        const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25, transparent: true, opacity: 1 });
         // Shift HVAC/chimney-style pod to the far corner edge away from the central chipset
         const podX = x + hw * 0.72, podZ = z - hd * 0.68;
         const podW = Math.min(1.85, w * 0.22), podD = Math.min(1.65, d * 0.22);
@@ -2103,9 +2116,9 @@
         mast.position.set(mastX, roofDeckY + 1.25, mastZ);
         // Recessed futuristic SoC / chipset assembly (replaces white line strip)
         const chipGroup = new THREE.Group();
-        const pkgMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32 });
-        const dieMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.90, roughness: 0.22 });
-        const pinMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.2 });
+        const pkgMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.78, roughness: 0.32, transparent: true, opacity: 1 });
+        const dieMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.90, roughness: 0.22, transparent: true, opacity: 1 });
+        const pinMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.35, metalness: 0.2, roughness: 0.2, transparent: true, opacity: 1 });
         const pkgW = Math.min(w * 0.52, 4.4), pkgD = Math.min(d * 0.52, 4.4);
         const pkg = new THREE.Mesh(new THREE.BoxGeometry(pkgW, 0.16, pkgD), pkgMat);
         pkg.position.set(x, roofDeckY + 0.08, z);
@@ -2122,8 +2135,9 @@
           chipGroup.add(pFront, pBack);
         }
         // Rooftop etched circuit lines radiating from the chipset with 90-degree doglegs (high-contrast cyan)
-        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.75, roughness: 0.18, metalness: 0.1 });
-        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xf97316, emissiveIntensity: 1.15, roughness: 0.22, metalness: 0.18 });
+        const traceCyanMat = new THREE.MeshStandardMaterial({ color: 0xa5f3fc, emissive: 0x00f5ff, emissiveIntensity: 1.75, roughness: 0.18, metalness: 0.1, transparent: true, opacity: 1 });
+        const traceAmberMat = new THREE.MeshStandardMaterial({ color: 0xfdba74, emissive: 0xf97316, emissiveIntensity: 1.15, roughness: 0.22, metalness: 0.18, transparent: true, opacity: 1 });
+        houseOccMats.push(hullMat, trimMat, ledMat, pkgMat, dieMat, pinMat, traceCyanMat, traceAmberMat);
         const lineW = 0.13, lineH = 0.04, lineY = roofDeckY + 0.032;
         const reachZ = Math.max(0.6, Math.min(hd * 0.82, 7.8) - pkgD * 0.5);
         const reachX = Math.max(0.6, Math.min(hw * 0.82, 7.8) - pkgW * 0.5);
@@ -2172,14 +2186,7 @@
         addRoofCollider(mastX, mastZ, 1.0, 1.0, 2.2);
       }
       roofPlatforms.push({ minX: x - hw - 0.3, maxX: x + hw + 0.3, minZ: z - hd - 0.3, maxZ: z + hd + 0.3, topY: topH + 0.5, isBridge: false });
-      const occMats = [rMat, hTrimMat, hDarkMat, hWinMat];
-      if (isManorHut) {
-        if (typeof logMat !== "undefined") occMats.push(logMat);
-        if (typeof thatchMat !== "undefined") occMats.push(thatchMat);
-        if (typeof shingleMat !== "undefined") occMats.push(shingleMat);
-        if (typeof chimMat !== "undefined") occMats.push(chimMat);
-      }
-      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: occMats, topY: topH + 2.8, radius: Math.max(w, d) * 0.95 });
+      occluders.push({ cx: x, cz: z, minX: x - hw - 1.4, maxX: x + hw + 1.4, minZ: z - hd - 1.4, maxZ: z + hd + 1.4, isDeck: true, mats: [rMat, hTrimMat, hDarkMat, hWinMat], topY: topH + 0.5, radius: Math.max(w, d) * 0.95 });
 
       // Outdoor & multi-storey staircases to reach upper decks and rooftops cleanly
       if (storeys >= 1) addStaircase(x, z + hd * 0.45, 2.8, 0, storeyH, "north", bridgeMat);
@@ -4340,8 +4347,9 @@ function updateEnvironmentAnimations(dt) {
     let onRamp = false, rampY = 0;
     for (const r of roofPlatforms) {
       if (p.x >= r.minX && p.x <= r.maxX && p.z >= r.minZ && p.z <= r.maxZ) {
-        // Only consider decks/roofs the player is actually on or jumping up onto (within 1.35 units below)
-        if (p.y >= r.topY - 2.1 && r.topY > floorY) {
+        const snapTol = r.isManorHut ? 2.6 : 1.35;
+        // Only consider decks/roofs the player is actually on or jumping up onto
+        if (p.y >= r.topY - snapTol && r.topY > floorY) {
           floorY = r.topY;
           onBridge = !!r.isBridge;
         }
