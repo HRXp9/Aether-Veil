@@ -1743,22 +1743,20 @@
       bg.fillRect(0, 0, 256, 256);
       const rows = 8, cols = 4;
       const bh = 256 / rows, bw = 256 / cols;
-      const bRand = (s) => { const v = Math.sin(s * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+      const pad = 4;
       for (let r = 0; r < rows; r++) {
         const offset = (r % 2) * (bw * 0.5);
         for (let c = -1; c <= cols; c++) {
           const x = c * bw + offset;
           const y = r * bh;
-          const shade = bRand(r * 13 + c * 7);
           bg.fillStyle = baseHex;
-          bg.globalAlpha = 0.78 + shade * 0.22;
-          bg.fillRect(x + 3.5, y + 3.5, bw - 7, bh - 7);
-          // Crisp fairy-tale top highlight + bottom shadow edge for visible brick depth
+          bg.globalAlpha = 0.96;
+          bg.fillRect(x + pad, y + pad * 0.5, bw - pad * 2, bh - pad);
           bg.globalAlpha = 1;
-          bg.fillStyle = "rgba(255,255,255,0.34)";
-          bg.fillRect(x + 3.5, y + 3.5, bw - 7, 4);
-          bg.fillStyle = "rgba(76,29,149,0.22)";
-          bg.fillRect(x + 3.5, y + bh - 6.5, bw - 7, 3);
+          bg.fillStyle = "rgba(255,255,255,0.26)";
+          bg.fillRect(x + pad, y + pad * 0.5, bw - pad * 2, 3);
+          bg.fillStyle = "rgba(76,29,149,0.18)";
+          bg.fillRect(x + pad, y + bh - pad * 0.5 - 2.5, bw - pad * 2, 2.5);
         }
       }
       bg.globalAlpha = 1;
@@ -1767,8 +1765,7 @@
       tex.repeat.set(repeatX, repeatY);
       return tex;
     }
-    const DREAM_BRICK_UNIT = 3.2;
-    const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
+    const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 2, 1) : null;
     const houseMat = t.propStyle === "dream"
       ? new THREE.MeshStandardMaterial({ map: dreamBrickTex, bumpMap: dreamBrickTex, bumpScale: 0.08, roughness: 0.72, transparent: true, opacity: 1 })
       : new THREE.MeshStandardMaterial({ color: t.houseHex, roughness: 0.74, transparent: true, opacity: 1 });
@@ -1912,45 +1909,47 @@
         mapGroup.add(chim, cap);
         addRoofCollider(cx, cz, 1.56, 1.56, 2.0);
       } else if (t.propStyle === "dream") {
-        // Fairy-tale cupola turret + pastel flowerbox trim
-        const cupMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.65 });
-        const cupola = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.2, 8), cupMat);
-        cupola.position.set(x, topH + 1.0, z); cupola.castShadow = true;
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(1.55, 1.45, 8), rMat);
-        spire.position.set(x, topH + 2.25, z); spire.castShadow = true;
-        mapGroup.add(cupola, spire);
-        addRoofCollider(x, z, 2.5, 2.5, 2.6);
-      } else if (t.propStyle === "dream") {
-        // Castle-top crenellations along tower perimeter edges
-        const edgeStepsX = Math.max(2, Math.floor(tw.w / 1.7));
-        for (let i = 1; i < edgeStepsX; i++) {
-          const frac = (i / edgeStepsX) - 0.5;
-          const mx = tw.x + frac * tw.w;
-          [-1, 1].forEach(side => {
-            const mMesh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.56), trimMat);
-            mMesh.position.set(mx, tw.h + 0.42, tw.z + side * (tw.d * 0.46));
-            mMesh.castShadow = true;
-            mapGroup.add(mMesh);
-          });
+        // Castle battlement parapet (crenellations / merlons) + corner turrets
+        const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
+        const merlonH = 0.92, merlonW = 1.05, merlonD = 0.62;
+        const spanX = w + 0.3;
+        const countX = Math.max(3, Math.floor(spanX / 2.1));
+        for (let i = 0; i < countX; i++) {
+          const mx = x - spanX * 0.5 + ((i + 0.5) / countX) * spanX;
+          const mN = new THREE.Mesh(new THREE.BoxGeometry(merlonW, merlonH, merlonD), merlonMat);
+          mN.position.set(mx, roofDeckY + merlonH * 0.5, z - hd - 0.04);
+          const mS = mN.clone();
+          mS.position.z = z + hd + 0.04;
+          mN.castShadow = mS.castShadow = true;
+          mapGroup.add(mN, mS);
         }
-        const edgeStepsZ = Math.max(2, Math.floor(tw.d / 1.7));
-        for (let j = 1; j < edgeStepsZ; j++) {
-          const frac = (j / edgeStepsZ) - 0.5;
-          const mz = tw.z + frac * tw.d;
-          [-1, 1].forEach(side => {
-            const mMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.72), trimMat);
-            mMesh.position.set(tw.x + side * (tw.w * 0.46), tw.h + 0.42, mz);
-            mMesh.castShadow = true;
-            mapGroup.add(mMesh);
-          });
+        const spanZ = d + 0.3;
+        const countZ = Math.max(3, Math.floor(spanZ / 2.1));
+        for (let i = 0; i < countZ; i++) {
+          const mz = z - spanZ * 0.5 + ((i + 0.5) / countZ) * spanZ;
+          const mW = new THREE.Mesh(new THREE.BoxGeometry(merlonD, merlonH, merlonW), merlonMat);
+          mW.position.set(x - hw - 0.04, roofDeckY + merlonH * 0.5, mz);
+          const mE = mW.clone();
+          mE.position.x = x + hw + 0.04;
+          mW.castShadow = mE.castShadow = true;
+          mapGroup.add(mW, mE);
         }
+        [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
+          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 1.35, 8), merlonMat);
+          turret.position.set(x + sx * (hw * 0.86), roofDeckY + 0.68, z + sz * (hd * 0.86));
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.05, 8), rMat);
+          cap.position.set(x + sx * (hw * 0.86), roofDeckY + 1.85, z + sz * (hd * 0.86));
+          turret.castShadow = cap.castShadow = true;
+          mapGroup.add(turret, cap);
+        });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
         const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.38 });
         const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.82, roughness: 0.28 });
         const ledMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.85, roughness: 0.25 });
-        const podX = x + hw * 0.28, podZ = z - hd * 0.22;
-        const podW = Math.min(2.6, w * 0.32), podD = Math.min(2.0, d * 0.30);
+        // Shift HVAC/chimney-style pod to the far corner edge away from the central chipset
+        const podX = x + hw * 0.72, podZ = z - hd * 0.68;
+        const podW = Math.min(1.85, w * 0.22), podD = Math.min(1.65, d * 0.22);
         const pod = new THREE.Mesh(new THREE.BoxGeometry(podW, 1.05, podD), hullMat);
         pod.position.set(podX, roofDeckY + 0.525, podZ); pod.castShadow = true; pod.receiveShadow = true;
         const podCap = new THREE.Mesh(new THREE.BoxGeometry(podW + 0.22, 0.14, podD + 0.22), trimMat);
@@ -2021,10 +2020,7 @@
 
     t.towers.forEach(tw => {
       const tMat = t.propStyle === "dream"
-        ? new THREE.MeshStandardMaterial({
-            map: makeDreamBrickTexture("#" + new THREE.Color(tw.color).getHexString(), "#e9d5ff", Math.max(1, Math.round(Math.max(tw.w, tw.d) / DREAM_BRICK_UNIT)), Math.max(1, Math.round(tw.h / DREAM_BRICK_UNIT))),
-            roughness: 0.70, transparent: true, opacity: 1
-          })
+        ? new THREE.MeshStandardMaterial({ map: makeDreamBrickTexture("#" + new THREE.Color(tw.color).getHexString(), "#e9d5ff", 1.5, Math.max(2, Math.round(tw.h / 4))), roughness: 0.70, transparent: true, opacity: 1 })
         : new THREE.MeshStandardMaterial({ color: tw.color, roughness: 0.72, transparent: true, opacity: 1 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(tw.w, tw.h, tw.d), tMat);
       body.position.set(tw.x, tw.h * 0.5, tw.z); body.castShadow = true; body.receiveShadow = true; mapGroup.add(body);
@@ -2045,8 +2041,8 @@
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.45, tw.h, 0.45), darkTrimMat);
         pil.position.set(tw.x + sx * (tw.w * 0.5), tw.h * 0.5, tw.z + sz * (tw.d * 0.5));
         mapGroup.add(pil);
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.95, 0.85), trimMat);
-        merlon.position.set(tw.x + sx * (tw.w * 0.44), tw.h + 0.52, tw.z + sz * (tw.d * 0.44));
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.75), trimMat);
+        merlon.position.set(tw.x + sx * (tw.w * 0.42), tw.h + 0.38, tw.z + sz * (tw.d * 0.42));
         mapGroup.add(merlon);
       if (t.propStyle === "manor") {
         // Halloween jack-o'-lantern beacons on tower corners
@@ -3807,10 +3803,11 @@ function updateEnvironmentAnimations(dt) {
               const p0 = sampleAt(d0);
               const p1 = sampleAt(d1);
               const falloff = 1 - s / steps;
+              const isAmber = !tr.isCyan;
               ctx.strokeStyle = isHalo
-                ? (tr.isCyan ? `rgba(34, 211, 238, ${(falloff * 0.38).toFixed(2)})` : `rgba(251, 146, 60, ${(falloff * 0.34).toFixed(2)})`)
-                : (tr.isCyan ? `rgba(224, 242, 254, ${(falloff * 0.98).toFixed(2)})` : `rgba(254, 243, 199, ${(falloff * 0.96).toFixed(2)})`);
-              ctx.lineWidth = isHalo ? Math.max(4.5, 9.0 * falloff) : Math.max(1.6, 3.2 * falloff);
+                ? (tr.isCyan ? `rgba(34, 211, 238, ${(falloff * 0.34).toFixed(2)})` : `rgba(245, 158, 11, ${(falloff * 0.56).toFixed(2)})`)
+                : (tr.isCyan ? `rgba(224, 242, 254, ${(falloff * 0.94).toFixed(2)})` : `rgba(253, 224, 71, ${(falloff * 1.0).toFixed(2)})`);
+              ctx.lineWidth = isHalo ? (isAmber ? Math.max(6.0, 11.5 * falloff) : Math.max(4.5, 8.5 * falloff)) : (isAmber ? Math.max(2.2, 4.0 * falloff) : Math.max(1.6, 3.0 * falloff));
               ctx.beginPath();
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);

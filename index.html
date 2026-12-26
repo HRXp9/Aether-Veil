@@ -7,14 +7,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=v120" />
+  <link rel="stylesheet" href="style.css?v=v123" />
   <meta name="theme-color" content="#0b0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="Aether Veil" />
   <link rel="apple-touch-icon" href="icons/icon-180.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=v120" />
-  <link rel="stylesheet" href="ios-pwa-patch.css?v=v120" />
+  <link rel="manifest" href="manifest.webmanifest?v=v123" />
+  <link rel="stylesheet" href="ios-pwa-patch.css?v=v123" />
   <script type="importmap">
     {
       "imports": {
@@ -26,7 +26,7 @@
     import * as THREE from "three";
     window.THREE = THREE;
     const s = document.createElement("script");
-    s.src = "script.js?v=v120";
+    s.src = "script.js?v=v123";
     document.body.appendChild(s);
   </script>
 </head>
@@ -45,8 +45,7 @@
       <div class="lobby-mist"></div>
 
       <header class="lobby-top">
-        <div class="lobby-title-row">
-          <div class="crest-title">
+        <div class="crest-title">
           <div class="crest-emblem" aria-hidden="true">
               <svg class="aether-logo-svg" viewBox="0 0 32 32" width="22" height="22" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M16 3L27 16L16 29L5 16L16 3Z" stroke="currentColor" stroke-width="2.2"/>
@@ -58,7 +57,7 @@
             
             <h1 data-i18n="game_title">Aether Veil</h1>
           </div>
-          <span id="lobby-version-badge" class="version-badge" aria-label="Version">v122</span>
+          <span id="lobby-version-badge" class="version-badge" aria-label="Version">v123</span>
         </div>
 
         <div class="lobby-toolbar">
@@ -207,6 +206,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <script src="ios-pwa-patch.js?v=v120"></script>
+  <script src="ios-pwa-patch.js?v=v123"></script>
 </body>
 </html>
