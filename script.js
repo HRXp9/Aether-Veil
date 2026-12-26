@@ -1939,62 +1939,67 @@
         mapGroup.add(chim, cap);
         addRoofCollider(cx, cz, 1.56, 1.56, 2.0);
       } else if (t.propStyle === "dream") {
-        // Castle battlement parapet (crenellations / merlons) + cleanly inset corner turrets
+        // Seamless castle battlement parapet + corner turrets merged along the same perimeter
         const merlonMat = new THREE.MeshStandardMaterial({ color: 0xfdf2f8, roughness: 0.62 });
-        const merlonH = 0.96, merlonW = 0.98, merlonD = 0.56;
-        const cornerInsetX = Math.max(1.35, hw - 1.15);
-        const cornerInsetZ = Math.max(1.35, hd - 1.15);
-        const spanX = Math.max(2.0, cornerInsetX * 2 - 0.9);
-        const countX = Math.max(3, Math.floor(spanX / 1.45));
+        const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12 });
+        const parapetD = 0.56;
+        const parapetBaseH = 0.34;
+        const merlonH = 0.62, merlonW = 0.94;
+        const edgeX = hw - parapetD * 0.5;
+        const edgeZ = hd - parapetD * 0.5;
+        // Continuous base parapet wall connecting all 4 corner turrets seamlessly
+        const baseWallX = new THREE.Mesh(new THREE.BoxGeometry(edgeX * 2, parapetBaseH, parapetD), merlonMat);
+        baseWallX.position.set(x, roofDeckY + parapetBaseH * 0.5, z - edgeZ);
+        const baseWallS = baseWallX.clone();
+        baseWallS.position.z = z + edgeZ;
+        baseWallX.castShadow = baseWallX.receiveShadow = baseWallS.castShadow = baseWallS.receiveShadow = true;
+        mapGroup.add(baseWallX, baseWallS);
+        const baseWallW = new THREE.Mesh(new THREE.BoxGeometry(parapetD, parapetBaseH, edgeZ * 2), merlonMat);
+        baseWallW.position.set(x - edgeX, roofDeckY + parapetBaseH * 0.5, z);
+        const baseWallE = baseWallW.clone();
+        baseWallE.position.x = x + edgeX;
+        baseWallW.castShadow = baseWallW.receiveShadow = baseWallE.castShadow = baseWallE.receiveShadow = true;
+        mapGroup.add(baseWallW, baseWallE);
+        // Crenellation merlons sitting flush on top of the base parapet wall, spanning turret-to-turret
+        const spanX = Math.max(1.2, edgeX * 2 - 1.6);
+        const countX = Math.max(2, Math.floor(spanX / 1.45));
         for (let i = 0; i < countX; i++) {
           const mx = countX === 1 ? x : (x - spanX * 0.5 + (i / (countX - 1)) * spanX);
-          const mN = new THREE.Mesh(new THREE.BoxGeometry(merlonW, merlonH, merlonD), merlonMat);
-          mN.position.set(mx, roofDeckY + merlonH * 0.5, z - hd + 0.14);
+          const mN = new THREE.Mesh(new THREE.BoxGeometry(merlonW, merlonH, parapetD), (i % 2 === 0) ? merlonMat : merlonAccentMat);
+          mN.position.set(mx, roofDeckY + parapetBaseH + merlonH * 0.5, z - edgeZ);
           const mS = mN.clone();
-          mS.position.z = z + hd - 0.14;
-          mN.castShadow = mS.castShadow = true;
+          mS.position.z = z + edgeZ;
+          mN.castShadow = mN.receiveShadow = mS.castShadow = mS.receiveShadow = true;
           mapGroup.add(mN, mS);
         }
-        const spanZ = Math.max(2.0, cornerInsetZ * 2 - 0.9);
-        const countZ = Math.max(3, Math.floor(spanZ / 1.45));
+        const spanZ = Math.max(1.2, edgeZ * 2 - 1.6);
+        const countZ = Math.max(2, Math.floor(spanZ / 1.45));
         for (let i = 0; i < countZ; i++) {
           const mz = countZ === 1 ? z : (z - spanZ * 0.5 + (i / (countZ - 1)) * spanZ);
-          const mW = new THREE.Mesh(new THREE.BoxGeometry(merlonD, merlonH, merlonW), merlonMat);
-          mW.position.set(x - hw + 0.14, roofDeckY + merlonH * 0.5, mz);
+          const mW = new THREE.Mesh(new THREE.BoxGeometry(parapetD, merlonH, merlonW), (i % 2 === 0) ? merlonMat : merlonAccentMat);
+          mW.position.set(x - edgeX, roofDeckY + parapetBaseH + merlonH * 0.5, mz);
           const mE = mW.clone();
-          mE.position.x = x + hw - 0.14;
-          mW.castShadow = mE.castShadow = true;
+          mE.position.x = x + edgeX;
+          mW.castShadow = mW.receiveShadow = mE.castShadow = mE.receiveShadow = true;
           mapGroup.add(mW, mE);
         }
+        // 4 corner turrets anchored directly onto the parapet wall intersections
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
-          const tx = x + sx * cornerInsetX;
-          const tz = z + sz * cornerInsetZ;
-          const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 1.36), hTrimMat);
-          plinth.position.set(tx, roofDeckY + 0.12, tz);
-          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 1.22, 8), merlonMat);
-          turret.position.set(tx, roofDeckY + 0.85, tz);
+          const tx = x + sx * edgeX;
+          const tz = z + sz * edgeZ;
+          const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.16, parapetBaseH + 0.06, 1.16), hTrimMat);
+          plinth.position.set(tx, roofDeckY + (parapetBaseH + 0.06) * 0.5, tz);
+          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.58, 1.24, 8), merlonMat);
+          turret.position.set(tx, roofDeckY + parapetBaseH + 0.62, tz);
+          const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.54, 0.16, 8), merlonAccentMat);
+          collar.position.set(tx, roofDeckY + parapetBaseH + 1.28, tz);
           const cap = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.96, 8), rMat);
-          cap.position.set(tx, roofDeckY + 1.94, tz);
-          plinth.castShadow = turret.castShadow = cap.castShadow = true;
-          mapGroup.add(plinth, turret, cap);
-        });
-        // Stepped castle turrets & extra crenellated merlons on Dream Realm rooftops (boulders removed)
-        const merlonAccentMat = new THREE.MeshStandardMaterial({ color: 0xf5d0fe, roughness: 0.58, metalness: 0.12 });
-        [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx, sz]) => {
-          const tx = x + sx * cornerInsetX;
-          const tz = z + sz * cornerInsetZ;
-          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.78, 7), hTrimMat);
-          spire.position.set(tx, roofDeckY + 2.78, tz);
-          spire.castShadow = true;
-          mapGroup.add(spire);
-          // Flank merlons tucked beside each turret for a richer castle silhouette
-          const flankX = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.92, 0.52), merlonAccentMat);
-          flankX.position.set(tx - sx * 0.88, roofDeckY + 0.46, tz);
-          flankX.castShadow = flankX.receiveShadow = true;
-          const flankZ = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.92, 0.72), merlonAccentMat);
-          flankZ.position.set(tx, roofDeckY + 0.46, tz - sz * 0.88);
-          flankZ.castShadow = flankZ.receiveShadow = true;
-          mapGroup.add(flankX, flankZ);
+          cap.position.set(tx, roofDeckY + parapetBaseH + 1.82, tz);
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 7), hTrimMat);
+          spire.position.set(tx, roofDeckY + parapetBaseH + 2.60, tz);
+          plinth.castShadow = turret.castShadow = collar.castShadow = cap.castShadow = spire.castShadow = true;
+          plinth.receiveShadow = turret.receiveShadow = collar.receiveShadow = true;
+          mapGroup.add(plinth, turret, collar, cap, spire);
         });
       } else if (t.propStyle === "neon") {
         // Layered architectural cyber rooftop: recessed HVAC pods, chamfered trim collar & thin status strip
@@ -2177,10 +2182,10 @@
         const topTorus = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.11, 8, 18), ringMat);
         topTorus.rotation.x = Math.PI / 2;
         topTorus.position.set(px, topY, pz);
-        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.20, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        const spark = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.78 }));
         spark.position.set(px, topY, pz);
-        const auraMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
-        const aura = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), auraMat);
+        const auraMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false });
+        const aura = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), auraMat);
         aura.position.set(px, topY, pz);
         mapGroup.add(topTorus, spark, aura);
         if (!window._teslaSparks) window._teslaSparks = [];
@@ -2188,25 +2193,34 @@
         // Connect vertical crackle arc from top torus down toward the lowest insulator ring
         if (!window._teslaArcs) window._teslaArcs = [];
         const arcSegs = 6;
-        const createArc = (a, b, color, jitter, opacity) => {
+        const createArc = (a, b, color, jitter, opacity, thickRadius = 0.045) => {
           const positions = new Float32Array((arcSegs + 1) * 3);
           const geo = new THREE.BufferGeometry();
           geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
           const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
           const line = new THREE.Line(geo, mat);
           mapGroup.add(line);
-          window._teslaArcs.push({ line, geo, mat, a, b, segs: arcSegs, jitter, baseOpacity: opacity, phase: Math.random() * 10 });
+          // Volumetric bolt segments so electric arcs stay thick and highly visible on all WebGL devices
+          const boltSegs = [];
+          const boltMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: Math.min(1, opacity + 0.08), blending: THREE.AdditiveBlending, depthWrite: false });
+          const boltGeo = new THREE.CylinderGeometry(thickRadius, thickRadius, 1, 4);
+          for (let s = 0; s < arcSegs; s++) {
+            const bm = new THREE.Mesh(boltGeo, boltMat);
+            mapGroup.add(bm);
+            boltSegs.push(bm);
+          }
+          window._teslaArcs.push({ line, geo, mat, boltSegs, boltMat, a, b, segs: arcSegs, jitter, baseOpacity: opacity, phase: Math.random() * 10 });
         };
-        createArc({ x: px + 0.28, y: topY, z: pz }, { x: px + 0.46, y: tw.h + 0.72, z: pz }, 0x67e8f9, 0.28, 0.85);
+        createArc({ x: px + 0.28, y: topY, z: pz }, { x: px + 0.46, y: tw.h + 0.72, z: pz }, 0x67e8f9, 0.34, 0.95, 0.036);
         if (!tw._teslaTips) tw._teslaTips = [];
         tw._teslaTips.push({ x: px, y: topY, z: pz });
         if (tw._teslaTips.length === 4) {
           const tips = tw._teslaTips;
-          // Connect the 4 corner tips in a perimeter loop for crackling inter-pole arcs
+          // Connect the 4 corner tips in a perimeter loop for bold crackling inter-pole arcs
           const edges = [[0, 1], [1, 3], [3, 2], [2, 0]];
           edges.forEach(([i, j]) => {
-            createArc(tips[i], tips[j], 0x38bdf8, 0.55, 0.78);
-            createArc(tips[i], tips[j], 0xe0f2fe, 0.34, 0.92);
+            createArc(tips[i], tips[j], 0x38bdf8, 0.62, 0.90, 0.055);
+            createArc(tips[i], tips[j], 0xf0f9ff, 0.38, 1.0, 0.030);
           });
         }
       }
@@ -3962,6 +3976,7 @@ function updateEnvironmentAnimations(dt) {
       if (window._teslaArcs && window._teslaArcs.length) {
         const updateJitter = ((Math.floor(t * 20)) !== (window._teslaLastTick || -1));
         if (updateJitter) window._teslaLastTick = Math.floor(t * 20);
+        const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vDir = new THREE.Vector3(), _vUp = new THREE.Vector3(0, 1, 0);
         for (const arc of window._teslaArcs) {
           if (!arc.line || !arc.line.parent) continue;
           if (updateJitter) {
@@ -3974,17 +3989,34 @@ function updateEnvironmentAnimations(dt) {
               arr[s * 3 + 2] = arc.a.z + (arc.b.z - arc.a.z) * f + (Math.random() - 0.5) * 2 * arc.jitter * env;
             }
             arc.geo.attributes.position.needsUpdate = true;
-            arc.mat.opacity = arc.baseOpacity * (Math.random() > 0.18 ? (0.55 + Math.random() * 0.45) : 0.12);
+            const op = arc.baseOpacity * (Math.random() > 0.12 ? (0.72 + Math.random() * 0.28) : 0.30);
+            arc.mat.opacity = op;
+            if (arc.boltMat && arc.boltSegs) {
+              arc.boltMat.opacity = Math.min(1, op);
+              for (let s = 0; s < arc.segs; s++) {
+                const bm = arc.boltSegs[s];
+                _vA.set(arr[s * 3], arr[s * 3 + 1], arr[s * 3 + 2]);
+                _vB.set(arr[(s + 1) * 3], arr[(s + 1) * 3 + 1], arr[(s + 1) * 3 + 2]);
+                _vDir.subVectors(_vB, _vA);
+                const len = _vDir.length();
+                bm.position.addVectors(_vA, _vB).multiplyScalar(0.5);
+                bm.scale.set(1, Math.max(0.01, len), 1);
+                if (len > 0.0001) {
+                  _vDir.divideScalar(len);
+                  bm.quaternion.setFromUnitVectors(_vUp, _vDir);
+                }
+              }
+            }
           }
         }
       }
       if (window._teslaSparks && window._teslaSparks.length) {
         for (const sp of window._teslaSparks) {
           if (!sp.spark || !sp.spark.parent) continue;
-          const pulse = 0.85 + 0.35 * Math.sin(t * 14 + sp.phase);
+          const pulse = 0.85 + 0.18 * Math.sin(t * 14 + sp.phase);
           sp.spark.scale.setScalar(pulse);
-          sp.aura.scale.setScalar(0.8 + 0.45 * Math.abs(Math.sin(t * 11 + sp.phase * 1.7)));
-          sp.aura.material.opacity = 0.28 + 0.32 * Math.abs(Math.sin(t * 16 + sp.phase));
+          sp.aura.scale.setScalar(0.85 + 0.22 * Math.abs(Math.sin(t * 11 + sp.phase * 1.7)));
+          sp.aura.material.opacity = 0.08 + 0.10 * Math.abs(Math.sin(t * 16 + sp.phase));
         }
       }
     }
