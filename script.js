@@ -875,7 +875,9 @@
   const lobbyCanvas = document.getElementById("lobby-canvas"), lctx = lobbyCanvas.getContext("2d");
   function drawLobbyValley() {
     const w = lobbyCanvas.clientWidth || window.innerWidth, h = lobbyCanvas.clientHeight || window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const gfx = (typeof graphicsQuality !== "undefined" && graphicsQuality) || "balanced";
+    const dprCap = gfx === "high" ? 2 : (gfx === "performance" ? 0.85 : 1.25);
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     if (lobbyCanvas.width !== Math.floor(w * dpr) || lobbyCanvas.height !== Math.floor(h * dpr)) { lobbyCanvas.width = Math.floor(w * dpr); lobbyCanvas.height = Math.floor(h * dpr); }
     lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const sky = lctx.createLinearGradient(0, 0, 0, h);
@@ -1151,9 +1153,16 @@
   const rotateHint = document.getElementById("rotate-hint");
 
   const mount = document.getElementById("three-mount");
+  const GRAPHICS_PRESETS = {
+    high: { pixelRatio: 2, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadows: true },
+    balanced: { pixelRatio: 1.25, shadowSize: 1024, shadowType: THREE.PCFShadowMap, shadows: true },
+    performance: { pixelRatio: 0.85, shadowSize: 512, shadowType: THREE.PCFShadowMap, shadows: false }
+  };
+  let graphicsQuality = "balanced";
+  try { const savedQuality = localStorage.getItem("aether_veil_graphics_quality"); if (GRAPHICS_PRESETS[savedQuality]) graphicsQuality = savedQuality; } catch (_) {}
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, GRAPHICS_PRESETS[graphicsQuality].pixelRatio));
+  renderer.shadowMap.enabled = GRAPHICS_PRESETS[graphicsQuality].shadows; renderer.shadowMap.type = GRAPHICS_PRESETS[graphicsQuality].shadowType;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.24;
   mount.appendChild(renderer.domElement);
 
@@ -1164,9 +1173,32 @@
   const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
   sun.position.set(44, 42, 28); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+  sun.shadow.mapSize.set(GRAPHICS_PRESETS[graphicsQuality].shadowSize, GRAPHICS_PRESETS[graphicsQuality].shadowSize); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
+
+  function applyGraphicsQuality(mode, persist = true) {
+    if (!GRAPHICS_PRESETS[mode]) mode = "balanced";
+    graphicsQuality = mode;
+    const preset = GRAPHICS_PRESETS[mode];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.type = preset.shadowType;
+    sun.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
+    sun.shadow.needsUpdate = true;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+    const w = mount.clientWidth || window.innerWidth, h = mount.clientHeight || window.innerHeight;
+    renderer.setSize(w, h, false);
+    document.querySelectorAll(".graphics-choice").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.quality === mode)));
+    if (persist) { try { localStorage.setItem("aether_veil_graphics_quality", mode); } catch (_) {} }
+    if (typeof drawLobbyValley === "function") drawLobbyValley();
+  }
+  document.querySelectorAll(".graphics-choice").forEach(btn => btn.addEventListener("click", () => {
+    applyGraphicsQuality(btn.dataset.quality);
+    playSfx("click");
+  }));
+  applyGraphicsQuality(graphicsQuality, false);
 
   const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(5.5, 16, 16), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
   sunOrb.visible = false; // hidden to prevent camera-blocking disc in top-down/follow views
@@ -3237,9 +3269,11 @@
         seekerIdx = seekerPrefs[0].i;
       } else {
         // No one chose Seeker:
-        const autoPool = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot && (!x.p.preferredRole || x.p.preferredRole === "auto"));
-        const allPool = players.map((p, i) => ({ p, i }));
-        const pool = autoPool.length > 0 ? autoPool : allPool;
+        const humanPool = players.map((p, i) => ({ p, i })).filter(x => !x.p.isBot);
+        const autoPool = humanPool.filter(x => !x.p.preferredRole || x.p.preferredRole === "auto");
+        // If nobody explicitly chose Seeker, prefer AUTO players. If everyone
+        // chose Hider, randomly promote one human Hider. Bots are only fallback.
+        const pool = autoPool.length > 0 ? autoPool : (humanPool.length > 0 ? humanPool : players.map((p, i) => ({ p, i })));
         seekerIdx = pool[Math.floor(Math.random() * pool.length)].i;
       }
     }
@@ -3355,7 +3389,7 @@
     const players = roled.map((p, idx) => {
       const sp = chosenSpawns[idx % chosenSpawns.length] || [-31, -23];
       return {
-        id: p.id, name: p.name, isBot: !!p.isBot, role: p.role,
+        id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", role: p.role,
         x: sp[0], z: sp[1],
         tx: sp[0], ty: 0, tz: sp[1], tyaw: 0,
         y: 0, vy: 0, grounded: true, yaw: 0, caught: false,
@@ -4310,8 +4344,8 @@ function updateEnvironmentAnimations(dt) {
       const origin = camera.position.clone();
       // Wide silhouette fan: cover the avatar plus generous margins so walls
       // fade as complete pieces instead of leaving a narrow see-through slit.
-      const horizontal = [-1.45, -0.95, -0.48, 0, 0.48, 0.95, 1.45];
-      const heights = [0.28, 1.05, 1.85, 2.65];
+      const horizontal = [-3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2];
+      const heights = [0.18, 0.85, 1.55, 2.25, 2.95, 3.65, 4.35];
       for (const h of heights) {
         for (const dx of horizontal) {
           const target = new THREE.Vector3(me.x + dx, me.y + h, me.z);
@@ -4347,7 +4381,7 @@ function updateEnvironmentAnimations(dt) {
         clones.forEach(m => {
           m.transparent = true;
           m.depthWrite = false;
-          m.opacity = 0.20; // 80% see-through, retaining enough wall colour to read the scene.
+          m.opacity = 0.20; // 80% see-through; the much broader ray fan clears more of the view.
           m.needsUpdate = true;
         });
         obj.material = Array.isArray(original) ? clones : clones[0];
@@ -4906,12 +4940,17 @@ function updateEnvironmentAnimations(dt) {
       if (humans.length === 1 || replayHostId === clientId) {
         resultOverlay.classList.add("hidden");
         const syncedRoster = m.players.map(p => ({
-          id: p.id, name: p.name, isBot: !!p.isBot, preferredRole: p.preferredRole || "auto", ts: Date.now()
+          id: p.id, name: p.name, isBot: !!p.isBot,
+          preferredRole: (p.preferredRole === "hider" || p.preferredRole === "seeker" || p.preferredRole === "auto") ? p.preferredRole : "auto",
+          ts: Date.now()
         }));
         m.room.players = syncedRoster;
+        // Re-run the same gate role rules on every replay. Never reuse the
+        // previous match's seekerId or role assignment.
         const resolvedReplay = resolveRoles(syncedRoster, null);
         const replaySeeker = resolvedReplay.find(p => p.role === "seeker");
         const replaySeekerId = replaySeeker ? replaySeeker.id : null;
+        m.postGameChoices = {};
         startMatch(m.room, { players: resolvedReplay, seekerId: replaySeekerId, isReplay: true });
       }
     } else if (allGate) {
@@ -5125,7 +5164,9 @@ function updateEnvironmentAnimations(dt) {
       c.classList.add("hidden");
       return;
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const gfx = (typeof graphicsQuality !== "undefined" && graphicsQuality) || "balanced";
+    const dprCap = gfx === "high" ? 2 : (gfx === "performance" ? 0.85 : 1.25);
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     const w = window.innerWidth, h = window.innerHeight;
     if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
       c.width = Math.floor(w * dpr);
