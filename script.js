@@ -1157,8 +1157,11 @@
   const mount = document.getElementById("three-mount");
   const GRAPHICS_PRESETS = {
     high: { pixelRatio: 2, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadows: true },
-    balanced: { pixelRatio: 1.25, shadowSize: 1024, shadowType: THREE.PCFShadowMap, shadows: true },
-    performance: { pixelRatio: 0.85, shadowSize: 512, shadowType: THREE.PCFShadowMap, shadows: false }
+    balanced: { pixelRatio: 1.25, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, shadows: true },
+    // Keep a native 1x render floor in PERFORMANCE so player name tags are not
+    // additionally softened by sub-1x framebuffer rendering. Their 512x128
+    // CanvasTexture is shared unchanged across every graphics preset.
+    performance: { pixelRatio: 1.0, shadowSize: 512, shadowType: THREE.PCFSoftShadowMap, shadows: false }
   };
   let graphicsQuality = "balanced";
   try { const savedQuality = localStorage.getItem("aether_veil_graphics_quality"); if (GRAPHICS_PRESETS[savedQuality]) graphicsQuality = savedQuality; } catch (_) {}
