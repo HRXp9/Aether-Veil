@@ -1156,8 +1156,10 @@
 
   const mount = document.getElementById("three-mount");
   const GRAPHICS_PRESETS = {
-    high: { pixelRatio: 2, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadows: true },
-    balanced: { pixelRatio: 1.25, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap, shadows: true },
+    // HIGH prioritises crisp shadow detail: a 4K shadow map and the sharper PCF filter.
+    high: { pixelRatio: 2, shadowSize: 4096, shadowType: THREE.PCFShadowMap, shadows: true },
+    // BALANCED keeps soft-edged shadows, with enough map detail for clean movement.
+    balanced: { pixelRatio: 1.25, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadows: true },
     // Keep a native 1x render floor in PERFORMANCE so player name tags are not
     // additionally softened by sub-1x framebuffer rendering. Their 512x128
     // CanvasTexture is shared unchanged across every graphics preset.
@@ -1178,16 +1180,10 @@
   const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
   sun.position.set(44, 42, 28); sun.castShadow = true;
-  sun.shadow.autoUpdate = false;
-  let lastDynamicShadowRefresh = 0;
-  function refreshDynamicShadows() {
-    if (!renderer.shadowMap.enabled) return;
-    const now = performance.now();
-    if (now - lastDynamicShadowRefresh >= 450) {
-      sun.shadow.needsUpdate = true;
-      lastDynamicShadowRefresh = now;
-    }
-  }
+  // Moving shadows must track moving characters and flyers every rendered frame.
+  // Do not throttle this: throttling caused visible shadow judder (~2.2 updates/sec).
+  sun.shadow.autoUpdate = true;
+  renderer.shadowMap.autoUpdate = true;
   sun.shadow.mapSize.set(GRAPHICS_PRESETS[graphicsQuality].shadowSize, GRAPHICS_PRESETS[graphicsQuality].shadowSize); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
@@ -5522,7 +5518,6 @@ function updateEnvironmentAnimations(dt) {
             mountEl.appendChild(renderer.domElement);
           }
         }
-        refreshDynamicShadows();
         renderer.render(scene, camera);
       }
     } catch (err) {
