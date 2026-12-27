@@ -1152,8 +1152,8 @@
 
   const mount = document.getElementById("three-mount");
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.24;
   mount.appendChild(renderer.domElement);
 
@@ -1164,7 +1164,7 @@
   const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
   sun.position.set(44, 42, 28); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
 
@@ -1800,42 +1800,70 @@
     }
     const dreamBrickTex = t.propStyle === "dream" ? makeDreamBrickTexture("#f9d6ea", "#6d4c7d", 1, 1) : null;
     function makeWeatheredPlankTexture() {
+      // Broad, irregular vertical bark-like oak ridges. The pattern avoids
+      // evenly spaced plank seams so the walls read as natural timber trunks.
       const canvas = document.createElement("canvas");
       canvas.width = 512; canvas.height = 512;
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#24180f"; ctx.fillRect(0, 0, 512, 512);
-      const boardW = 128;
-      const oak = ["#76502f", "#845b35", "#6b472b", "#91663d"];
-      for (let col = 0; col < 4; col++) {
-        const x = col * boardW;
-        const tone = oak[(col * 5 + 2) % oak.length];
-        ctx.fillStyle = "#20150e"; ctx.fillRect(x, 0, 5, 512);
-        ctx.fillStyle = tone; ctx.fillRect(x + 3, 2, boardW - 6, 508);
-        // Oak grain runs vertically along each plank, with irregular darker pores.
-        for (let g = 0; g < 14; g++) {
-          const gx = x + 14 + g * 7.2 + Math.sin(col * 1.7 + g) * 2.4;
-          ctx.strokeStyle = g % 3 === 0 ? "rgba(39,22,11,0.38)" : "rgba(225,181,119,0.19)";
-          ctx.lineWidth = g % 3 === 0 ? 3.2 : 1.6;
-          ctx.beginPath();
-          ctx.moveTo(gx, 4);
-          ctx.bezierCurveTo(gx - 4, 145, gx + 4, 330, gx + Math.sin(g + col) * 2, 508);
-          ctx.stroke();
+      const base = ctx.createLinearGradient(0, 0, 512, 0);
+      base.addColorStop(0, "#302015"); base.addColorStop(0.5, "#51351f"); base.addColorStop(1, "#2b1b12");
+      ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+      let seed = 73421;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const barkTones = ["#704a2b", "#805735", "#5e3d25", "#91643b", "#684326", "#79502e"];
+      // Five large, gently wandering vertical oak growth columns with oval profiles.
+      const centers = [48, 151, 255, 359, 466];
+      for (let i = 0; i < centers.length; i++) {
+        const cx = centers[i] + (rand() - 0.5) * 20;
+        const width = 78 + rand() * 34;
+        const tone = barkTones[Math.floor(rand() * barkTones.length)];
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.35, -8);
+        for (let y = 0; y <= 520; y += 28) {
+          const wobble = Math.sin(y * 0.018 + i * 1.7) * 8 + Math.sin(y * 0.043 + i) * 3 + (rand() - 0.5) * 7;
+          ctx.lineTo(cx - width * 0.48 + wobble, y);
         }
-        // Subtle cathedral grain and occasional knots make the oak read as real timber.
-        const knotY = 92 + ((col * 113) % 320);
-        ctx.strokeStyle = "rgba(35,20,11,0.38)"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(x + 62, knotY, 9, 20, 0.08, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "rgba(218,171,111,0.28)"; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.ellipse(x + 62, knotY, 4.5, 11, 0.08, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = "rgba(17,11,7,0.48)";
-        ctx.beginPath(); ctx.arc(x + 12, 10, 3.2, 0, Math.PI * 2); ctx.arc(x + 116, 10, 3.2, 0, Math.PI * 2);
-        ctx.arc(x + 12, 502, 3.2, 0, Math.PI * 2); ctx.arc(x + 116, 502, 3.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(235,193,137,0.16)"; ctx.fillRect(x + 7, 3, 3, 506);
+        for (let y = 520; y >= -8; y -= 28) {
+          const wobble = Math.sin(y * 0.018 + i * 1.7 + 0.8) * 8 + Math.sin(y * 0.043 + i + 1) * 3 + (rand() - 0.5) * 7;
+          ctx.lineTo(cx + width * 0.48 + wobble, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = tone; ctx.fill();
+        // Soft raised center and dark natural edges give each ridge an oval bark form.
+        const shade = ctx.createLinearGradient(cx - width * 0.5, 0, cx + width * 0.5, 0);
+        shade.addColorStop(0, "rgba(18,11,7,0.55)"); shade.addColorStop(0.22, "rgba(18,11,7,0.08)");
+        shade.addColorStop(0.52, "rgba(226,178,119,0.18)"); shade.addColorStop(0.82, "rgba(18,11,7,0.12)"); shade.addColorStop(1, "rgba(12,8,5,0.48)");
+        ctx.fillStyle = shade; ctx.fill();
+        // Long, broken grain channels follow the irregular growth direction.
+        for (let g = 0; g < 7; g++) {
+          const gx = cx - width * 0.34 + rand() * width * 0.68;
+          ctx.beginPath(); ctx.moveTo(gx, -5);
+          ctx.bezierCurveTo(gx - 12 + rand() * 8, 150, gx + 12 - rand() * 8, 340, gx + (rand() - 0.5) * 12, 518);
+          ctx.strokeStyle = g % 2 ? "rgba(25,14,8,0.30)" : "rgba(224,177,118,0.22)";
+          ctx.lineWidth = 2 + rand() * 4; ctx.stroke();
+        }
+        // Occasional elongated knots, not a repeated decorative pattern.
+        if (i === 1 || i === 3) {
+          const ky = 110 + rand() * 300;
+          ctx.strokeStyle = "rgba(27,15,8,0.48)"; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.ellipse(cx, ky, 11 + rand() * 5, 27 + rand() * 12, 0.08, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = "rgba(216,166,105,0.25)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(cx, ky, 5, 17, 0.08, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // Fine bark flecks and short cracks add natural surface variation.
+      for (let i = 0; i < 180; i++) {
+        const x = rand() * 512, y = rand() * 512;
+        ctx.strokeStyle = rand() > 0.5 ? "rgba(20,12,7,0.22)" : "rgba(231,188,132,0.12)";
+        ctx.lineWidth = 1 + rand() * 2;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rand() - 0.5) * 8, y + 5 + rand() * 22); ctx.stroke();
       }
       const tex = new THREE.CanvasTexture(canvas);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(1, 1);
-      if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) tex.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
       return tex;
     }
     const cabinPlankTex = t.propStyle === "manor" ? makeWeatheredPlankTexture() : null;
@@ -4268,22 +4296,25 @@ function updateEnvironmentAnimations(dt) {
 
   const losRaycaster = new THREE.Raycaster();
   const losFadedObjects = new Map();
+  let lastLosRaycastAt = 0;
   function updateOccluders(me, dt) {
     if (!me) return;
-    const hitsNow = new Set();
-    camera.updateMatrixWorld(true);
-    mapGroup.updateMatrixWorld(true);
-    const origin = camera.position.clone();
-    // Sample a broad 3D envelope around the avatar. The wide horizontal fan
-    // deliberately catches the full wall/object face in front of the player,
-    // not just a tiny patch crossed by a single centre ray.
-    const horizontal = [-0.68, -0.34, 0, 0.34, 0.68];
-    const heights = [0.38, 1.28, 2.18];
-    const depthOffsets = [-0.30, 0, 0.30];
-    for (const h of heights) {
-      for (const dx of horizontal) {
-        for (const dz of depthOffsets) {
-          const target = new THREE.Vector3(me.x + dx, me.y + h, me.z + dz);
+    const now = performance.now();
+    // Ray checks are intentionally throttled: 20-25 checks/sec is sufficient
+    // for smooth occlusion response and much cheaper on older mobile GPUs/CPUs.
+    if (now - lastLosRaycastAt >= 75) {
+      lastLosRaycastAt = now;
+      const hitsNow = new Set();
+      camera.updateMatrixWorld(true);
+      mapGroup.updateMatrixWorld(true);
+      const origin = camera.position.clone();
+      // Wide silhouette fan: cover the avatar plus generous margins so walls
+      // fade as complete pieces instead of leaving a narrow see-through slit.
+      const horizontal = [-1.45, -0.95, -0.48, 0, 0.48, 0.95, 1.45];
+      const heights = [0.28, 1.05, 1.85, 2.65];
+      for (const h of heights) {
+        for (const dx of horizontal) {
+          const target = new THREE.Vector3(me.x + dx, me.y + h, me.z);
           const direction = target.clone().sub(origin);
           const distance = direction.length();
           if (distance < 0.5) continue;
@@ -4295,41 +4326,38 @@ function updateEnvironmentAnimations(dt) {
           for (const hit of intersections) {
             const obj = hit.object;
             if (!obj || !obj.isMesh || !obj.material || obj.userData.noLOSFade) continue;
-            // Never fade the enormous ground slab when a downward camera ray
-            // happens to skim it on the way to the character.
             const gp = obj.geometry && obj.geometry.parameters;
             if (gp && ((gp.width || 0) > WORLD.halfW * 1.5 || (gp.depth || 0) > WORLD.halfD * 1.5)) continue;
             hitsNow.add(obj);
           }
         }
       }
-    }
-    // Fade complete meshes, not just the ray-hit pixels. This makes each
-    // obstructing wall section broadly see-through and restores it smoothly.
-    for (const [obj, record] of Array.from(losFadedObjects.entries())) {
-      if (!hitsNow.has(obj)) {
-        obj.material = record.original;
-        record.clones.forEach(m => m.dispose && m.dispose());
-        losFadedObjects.delete(obj);
+      // Store latest result for the frame-by-frame opacity interpolation below.
+      for (const [obj, record] of Array.from(losFadedObjects.entries())) {
+        if (!hitsNow.has(obj)) {
+          obj.material = record.original;
+          record.clones.forEach(m => m.dispose && m.dispose());
+          losFadedObjects.delete(obj);
+        }
       }
-    }
-    for (const obj of hitsNow) {
-      let record = losFadedObjects.get(obj);
-      if (!record) {
+      for (const obj of hitsNow) {
+        if (losFadedObjects.has(obj)) continue;
         const original = obj.material;
         const clones = Array.isArray(original) ? original.map(m => m.clone()) : [original.clone()];
         clones.forEach(m => {
           m.transparent = true;
           m.depthWrite = false;
-          m.opacity = Math.min(typeof m.opacity === "number" ? m.opacity : 1, 0.10);
+          m.opacity = 0.20; // 80% see-through, retaining enough wall colour to read the scene.
           m.needsUpdate = true;
         });
         obj.material = Array.isArray(original) ? clones : clones[0];
-        record = { original, clones };
-        losFadedObjects.set(obj, record);
+        losFadedObjects.set(obj, { original, clones });
       }
+    }
+    // Keep a steady, soft transition without repeating expensive raycasts.
+    for (const record of losFadedObjects.values()) {
       record.clones.forEach(mat => {
-        if (mat && typeof mat.opacity === "number") mat.opacity += (0.10 - mat.opacity) * Math.min(1, dt * 22);
+        if (mat && typeof mat.opacity === "number") mat.opacity += (0.20 - mat.opacity) * Math.min(1, dt * 18);
       });
     }
   }
