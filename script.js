@@ -908,6 +908,7 @@
         cone.position.set(0, -2.2, 0.45);
         cone.rotation.x = -0.18;
         dr.add(core, ring, eye, cone);
+        dr.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
         mapGroup.add(dr);
         neonDrones.push({ group: dr, ring, bx: dx, bz: dz, by: dy, phase: di * 1.35, radius: 3.2 + (di % 4) * 1.6 });
       }
@@ -941,6 +942,7 @@
         wRMesh.rotation.x = -Math.PI / 2;
         wR.add(wRMesh);
         bat.add(body, wL, wR);
+        bat.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
         mapGroup.add(bat);
         manorBats.push({ group: bat, wL, wR, bx, bz, by, phase: bi * 1.1, radius: 3.5 + (bi % 4) * 1.8 });
       }
@@ -1173,6 +1175,16 @@
   const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0x5c6970, 1.05); scene.add(hemiLight);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
   sun.position.set(44, 42, 28); sun.castShadow = true;
+  sun.shadow.autoUpdate = false;
+  let lastDynamicShadowRefresh = 0;
+  function refreshDynamicShadows() {
+    if (!renderer.shadowMap.enabled) return;
+    const now = performance.now();
+    if (now - lastDynamicShadowRefresh >= 450) {
+      sun.shadow.needsUpdate = true;
+      lastDynamicShadowRefresh = now;
+    }
+  }
   sun.shadow.mapSize.set(GRAPHICS_PRESETS[graphicsQuality].shadowSize, GRAPHICS_PRESETS[graphicsQuality].shadowSize); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
   const sd = 52; sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd; sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160; scene.add(sun);
@@ -2436,6 +2448,7 @@
         wRMesh.rotation.x = -Math.PI / 2;
         wR.add(wRMesh);
         bf.add(body, wL, wR);
+        bf.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
         mapGroup.add(bf);
         dreamButterflies.push({ group: bf, wL, wR, bx, bz, by: bf.position.y, phase: bi * 0.9, radius: 1.8 + (bi % 3) * 1.1 });
       }
@@ -2625,144 +2638,74 @@
     }
   }
 
+  // Shared low-poly geometry keeps character draw calls and geometry allocations low.
+  const HERO_GEO = {
+    torso: new THREE.CapsuleGeometry(0.43, 0.48, 2, 6),
+    head: new THREE.SphereGeometry(0.48, 10, 8),
+    limb: new THREE.CapsuleGeometry(0.105, 0.34, 2, 5),
+    hair: new THREE.SphereGeometry(0.50, 8, 6),
+    halo: new THREE.TorusGeometry(0.43, 0.055, 5, 14),
+    aura: new THREE.RingGeometry(1.15, 1.55, 20),
+    caught: new THREE.RingGeometry(1.15, 1.65, 18),
+    seekerMark: new THREE.ConeGeometry(0.17, 0.72, 5),
+    pin: new THREE.OctahedronGeometry(0.34, 0)
+  };
   function createHeroMesh(preset, isSeeker, playerName = "Player") {
     const g = new THREE.Group();
-    const baseEmissive = isSeeker ? 0x450a0a : 0x064e3b;
-    const baseEmissiveIntensity = 0.32;
-    const armorMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xdc2626 : preset.armor, emissive: baseEmissive, emissiveIntensity: baseEmissiveIntensity, roughness: 0.68, metalness: 0.06 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7, roughness: 0.56, metalness: 0.14 });
-    const capeMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x7f1d1d : preset.cape, roughness: 0.82, side: THREE.DoubleSide });
-    const hairMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : preset.hair, roughness: 0.72 });
-    const legMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x1f2937 : 0x334155, roughness: 0.78 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: isSeeker ? 0x450a0a : 0x1e293b, roughness: 0.72 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.68 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-    const eyeShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.58 });
-
-    // Articulated legs with hip & knee joints + rounded boots
-    const makeLeg = (sx) => {
-      const hip = new THREE.Group();
-      hip.position.set(sx * 0.23, 0.74, 0);
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.22, 6, 10), legMat);
-      thigh.position.y = -0.18; thigh.castShadow = true; hip.add(thigh);
-      const knee = new THREE.Group();
-      knee.position.set(0, -0.34, 0);
-      const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.115, 8, 8), bootMat);
-      knee.add(kneeJoint);
-      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.20, 6, 10), legMat);
-      shin.position.y = -0.16; shin.castShadow = true; knee.add(shin);
-      const boot = new THREE.Mesh(new THREE.SphereGeometry(0.155, 8, 8), bootMat);
-      boot.scale.set(1.0, 0.70, 1.35); boot.position.set(0, -0.32, 0.07); knee.add(boot);
-      hip.add(knee);
-      return { hip, knee };
-    };
-    const legLO = makeLeg(-1); const legRO = makeLeg(1);
-    g.add(legLO.hip, legRO.hip);
-    g.userData.legL = legLO.hip; g.userData.legR = legRO.hip;
-    g.userData.kneeL = legLO.knee; g.userData.kneeR = legRO.knee;
-
-    // Rounded torso + collar scarf + flowing cape
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.52, 8, 12), armorMat);
-    torso.scale.set(1.16, 1.0, 0.96); torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
-    g.userData.torso = torso;
-
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.09, 8, 18), trimMat);
-    collar.rotation.x = Math.PI / 2; collar.position.y = 1.66; g.add(collar);
-
-    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.02, 2, 3), capeMat);
-    cape.position.set(0, 1.15, -0.44); cape.rotation.x = 0.22; cape.castShadow = true; g.add(cape);
-
-    // Articulated arms with shoulder & elbow joints + rounded hands
-    const makeArm = (sx) => {
-      const sh = new THREE.Group();
-      sh.position.set(sx * 0.62, 1.54, 0);
-      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), trimMat);
-      sh.add(pad);
-      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.20, 6, 8), armorMat);
-      upper.position.y = -0.17; upper.castShadow = true; sh.add(upper);
-      const elbow = new THREE.Group();
-      elbow.position.set(0, -0.32, 0);
-      const elJoint = new THREE.Mesh(new THREE.SphereGeometry(0.088, 8, 8), trimMat);
-      elbow.add(elJoint);
-      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.18, 6, 8), armorMat);
-      forearm.position.y = -0.14; forearm.castShadow = true; elbow.add(forearm);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 10), skinMat);
-      hand.position.y = -0.28; hand.castShadow = true; elbow.add(hand);
-      sh.add(elbow);
-      return { sh, elbow };
-    };
-    const armLO = makeArm(-1); const armRO = makeArm(1);
-    g.add(armLO.sh, armRO.sh);
-    g.userData.armL = armLO.sh; g.userData.armR = armRO.sh;
-    g.userData.elbowL = armLO.elbow; g.userData.elbowR = armRO.elbow;
-
-    // Sculpted cartoon head (slightly larger chibi proportions) + ears + expressive eyes + blush + hair tuft
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 2.14, 0);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 16), skinMat);
-    head.scale.set(1.06, 0.98, 1.0); head.castShadow = true; headGroup.add(head);
-
-    const earGeo = new THREE.SphereGeometry(0.13, 8, 8);
-    const earL = new THREE.Mesh(earGeo, skinMat); earL.scale.set(0.6, 1.1, 0.8); earL.position.set(-0.56, 0.0, 0); headGroup.add(earL);
-    const earR = earL.clone(); earR.position.set(0.56, 0.0, 0); headGroup.add(earR);
-
-    // Expressive eyes + catchlights (facing +Z forward)
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 10), eyeMat); eyeL.scale.set(1.0, 1.25, 0.65); eyeL.position.set(-0.20, 0.04, 0.50);
-    const eyeR = eyeL.clone(); eyeR.position.set(0.20, 0.04, 0.50);
-    const shineL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), eyeShineMat); shineL.position.set(-0.17, 0.09, 0.55);
-    const shineR = shineL.clone(); shineR.position.set(0.23, 0.09, 0.55);
-    const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), blushMat); blushL.scale.set(1.3, 0.65, 0.4); blushL.position.set(-0.34, -0.09, 0.44);
-    const blushR = blushL.clone(); blushR.position.set(0.34, -0.09, 0.44);
-    headGroup.add(eyeL, eyeR, shineL, shineR, blushL, blushR);
-
-    // Hair dome + front bangs + back tuft
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.61, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), hairMat);
-    hair.position.set(0, 0.07, -0.04); hair.castShadow = true; headGroup.add(hair);
-    for (let bi = -1; bi <= 1; bi++) {
-      const bang = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.30, 6), hairMat);
-      bang.position.set(bi * 0.21, 0.32, 0.47); bang.rotation.x = -0.68; headGroup.add(bang);
-    }
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), hairMat);
-    tuft.position.set(0, 0.26, -0.58); tuft.rotation.x = -1.15; headGroup.add(tuft);
-    g.add(headGroup);
+    const armorMat = new THREE.MeshLambertMaterial({ color: isSeeker ? 0xdc2626 : preset.armor });
+    const trimMat = new THREE.MeshLambertMaterial({ color: isSeeker ? 0xfbbf24 : 0x6ee7b7 });
+    const legMat = new THREE.MeshLambertMaterial({ color: isSeeker ? 0x1f2937 : 0x334155 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xffe4d6 });
+    const hairMat = new THREE.MeshLambertMaterial({ color: isSeeker ? 0x450a0a : preset.hair });
+    // Torso and head retain the game's familiar silhouette without the cape, detailed face,
+    // multiple joints, and many small decorative meshes from the high-poly model.
+    const torso = new THREE.Mesh(HERO_GEO.torso, armorMat);
+    torso.position.y = 1.18; g.add(torso); g.userData.torso = torso;
+    const headGroup = new THREE.Group(); headGroup.position.y = 2.05; g.add(headGroup);
+    const head = new THREE.Mesh(HERO_GEO.head, skinMat); headGroup.add(head);
+    const hair = new THREE.Mesh(HERO_GEO.hair, hairMat);
+    hair.scale.set(1.02, 0.58, 1.02); hair.position.set(0, 0.25, -0.035); headGroup.add(hair);
     g.userData.headGroup = headGroup;
-
+    // Four simple pivoted limbs preserve the walk/run animation interface.
+    const makeLimb = (x, y, mat, z = 0) => {
+      const pivot = new THREE.Group(); pivot.position.set(x, y, z);
+      const mesh = new THREE.Mesh(HERO_GEO.limb, mat); mesh.position.y = -0.19; pivot.add(mesh); g.add(pivot);
+      return pivot;
+    };
+    const legL = makeLimb(-0.22, 0.76, legMat), legR = makeLimb(0.22, 0.76, legMat);
+    const armL = makeLimb(-0.55, 1.53, armorMat), armR = makeLimb(0.55, 1.53, armorMat);
+    g.userData.legL = legL; g.userData.legR = legR;
+    g.userData.armL = armL; g.userData.armR = armR;
+    g.userData.kneeL = null; g.userData.kneeR = null;
+    g.userData.elbowL = null; g.userData.elbowR = null;
     const nameSprite = createNameLabelSprite(playerName, isSeeker, preset.labelHex);
     g.add(nameSprite);
-
     if (isSeeker) {
-      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.96, 7), trimMat); hL.position.set(-0.40, 2.98, 0); hL.rotation.z = 0.32;
-      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.96, 7), trimMat); hR.position.set(0.40, 2.98, 0); hR.rotation.z = -0.32;
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.set(0, 3.68, 0);
-      const auraRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.55, 32), new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
-      auraRing.rotation.x = -Math.PI / 2; auraRing.position.set(0, 0.14, 0);
-      g.add(hL, hR, beacon, auraRing);
-      g.userData.seekerAura = auraRing;
+      const hL = new THREE.Mesh(HERO_GEO.seekerMark, trimMat); hL.position.set(-0.35, 2.78, 0); hL.rotation.z = 0.32;
+      const hR = new THREE.Mesh(HERO_GEO.seekerMark, trimMat); hR.position.set(0.35, 2.78, 0); hR.rotation.z = -0.32;
+      const beacon = new THREE.Mesh(HERO_GEO.pin, new THREE.MeshBasicMaterial({ color: 0xff2a55 })); beacon.position.y = 3.42;
+      const auraRing = new THREE.Mesh(HERO_GEO.aura, new THREE.MeshBasicMaterial({ color: 0xff2a55, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false }));
+      auraRing.rotation.x = -Math.PI / 2; auraRing.position.y = 0.14;
+      g.add(hL, hR, beacon, auraRing); g.userData.seekerAura = auraRing;
     } else {
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.065, 8, 24), trimMat); halo.position.set(0, 2.96, -0.06); g.add(halo);
-      const caughtRing = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.65, 28), new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }));
-      caughtRing.rotation.x = -Math.PI / 2; caughtRing.position.set(0, 0.14, 0); caughtRing.visible = false;
-      g.add(caughtRing);
-      g.userData.caughtRing = caughtRing;
-      const caughtPin = new THREE.Mesh(new THREE.OctahedronGeometry(0.44, 0), new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
-      caughtPin.position.set(0, 3.62, 0); caughtPin.visible = false;
-      g.add(caughtPin);
-      g.userData.caughtPin = caughtPin;
+      const halo = new THREE.Mesh(HERO_GEO.halo, trimMat); halo.position.set(0, 2.78, -0.04); g.add(halo);
+      const caughtRing = new THREE.Mesh(HERO_GEO.caught, new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false }));
+      caughtRing.rotation.x = -Math.PI / 2; caughtRing.position.y = 0.14; caughtRing.visible = false; g.add(caughtRing);
+      const caughtPin = new THREE.Mesh(HERO_GEO.pin, new THREE.MeshBasicMaterial({ color: 0xff1e56 }));
+      caughtPin.position.y = 3.36; caughtPin.visible = false; g.add(caughtPin);
+      g.userData.caughtRing = caughtRing; g.userData.caughtPin = caughtPin;
     }
-
-    [armorMat, trimMat, capeMat, hairMat, bootMat, skinMat].forEach(m => {
-      m.userData = { baseEmissive: m.emissive ? m.emissive.getHex() : 0x000000, baseEmissiveIntensity: m.emissiveIntensity ?? 0 };
-    });
-
     g.userData.nameSprite = nameSprite;
     g.userData.presetHex = preset.labelHex;
     g.userData.isSeeker = isSeeker;
     g.userData.playerName = playerName;
     g.userData.lastCaughtState = false;
-    g.userData.materials = [armorMat, trimMat, capeMat, hairMat, bootMat, skinMat];
+    g.userData.materials = [armorMat, trimMat, legMat, skinMat, hairMat];
+    // Character shadows are intentionally disabled; the environment keeps its own shadows.
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     return g;
   }
+
   const playerMeshes = new Map();
   function rebuildPlayerMeshes() {
     playerMeshes.forEach(m => scene.remove(m)); playerMeshes.clear();
@@ -4017,9 +3960,12 @@
     };
 
     if (houseZones && houseZones.length) {
-      for (const h of houseZones) {
-        const openDoorNear = Array.isArray(doors) && doors.some(d => d.open && Math.hypot(cur.x - d.x, cur.z - d.z) < (d.width || 2.2) + 1.4);
-        if (!openDoorNear) addAvoid(h.minX, h.maxX, h.minZ, h.maxZ, 2.2, 4.5);
+      // Compute this once per flyer, not once per house-zone iteration.
+      const openDoorNear = Array.isArray(doors) && doors.some(d =>
+        d.open && Math.hypot(cur.x - d.x, cur.z - d.z) < (d.width || 2.2) + 1.4
+      );
+      if (!openDoorNear) {
+        for (const h of houseZones) addAvoid(h.minX, h.maxX, h.minZ, h.maxZ, 2.2, 4.5);
       }
     }
     if (typeof currentThemeTowers !== "undefined" && currentThemeTowers && currentThemeTowers.length) {
@@ -4328,71 +4274,47 @@ function updateEnvironmentAnimations(dt) {
     }
   }
 
-  const losRaycaster = new THREE.Raycaster();
-  const losFadedObjects = new Map();
-  let lastLosRaycastAt = 0;
+  // Lightweight geometric occlusion (v95 approach). This avoids recursive scene raycasts.
   function updateOccluders(me, dt) {
     if (!me) return;
-    const now = performance.now();
-    // Ray checks are intentionally throttled: 20-25 checks/sec is sufficient
-    // for smooth occlusion response and much cheaper on older mobile GPUs/CPUs.
-    if (now - lastLosRaycastAt >= 75) {
-      lastLosRaycastAt = now;
-      const hitsNow = new Set();
-      camera.updateMatrixWorld(true);
-      mapGroup.updateMatrixWorld(true);
-      const origin = camera.position.clone();
-      // Wide silhouette fan: cover the avatar plus generous margins so walls
-      // fade as complete pieces instead of leaving a narrow see-through slit.
-      const horizontal = [-3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2];
-      const heights = [0.18, 0.85, 1.55, 2.25, 2.95, 3.65, 4.35];
-      for (const h of heights) {
-        for (const dx of horizontal) {
-          const target = new THREE.Vector3(me.x + dx, me.y + h, me.z);
-          const direction = target.clone().sub(origin);
-          const distance = direction.length();
-          if (distance < 0.5) continue;
-          direction.normalize();
-          losRaycaster.set(origin, direction);
-          losRaycaster.near = 0.08;
-          losRaycaster.far = Math.max(0.15, distance - 0.16);
-          const intersections = losRaycaster.intersectObject(mapGroup, true);
-          for (const hit of intersections) {
-            const obj = hit.object;
-            if (!obj || !obj.isMesh || !obj.material || obj.userData.noLOSFade) continue;
-            const gp = obj.geometry && obj.geometry.parameters;
-            if (gp && ((gp.width || 0) > WORLD.halfW * 1.5 || (gp.depth || 0) > WORLD.halfD * 1.5)) continue;
-            hitsNow.add(obj);
-          }
-        }
+    const camX = camera.position.x, camY = camera.position.y, camZ = camera.position.z;
+    const dx = me.x - camX, dz = me.z - camZ;
+    const segLenSq = dx * dx + dz * dz;
+    for (const o of occluders) {
+      let target = 1.0;
+      let t = 0;
+      if (segLenSq > 0.0001) {
+        t = Math.max(0, Math.min(1, ((o.cx - camX) * dx + (o.cz - camZ) * dz) / segLenSq));
       }
-      // Store latest result for the frame-by-frame opacity interpolation below.
-      for (const [obj, record] of Array.from(losFadedObjects.entries())) {
-        if (!hitsNow.has(obj)) {
-          obj.material = record.original;
-          record.clones.forEach(m => m.dispose && m.dispose());
-          losFadedObjects.delete(obj);
-        }
-      }
-      for (const obj of hitsNow) {
-        if (losFadedObjects.has(obj)) continue;
-        const original = obj.material;
-        const clones = Array.isArray(original) ? original.map(m => m.clone()) : [original.clone()];
-        clones.forEach(m => {
-          m.transparent = true;
-          m.depthWrite = false;
-          m.opacity = 0.20; // 80% see-through; the much broader ray fan clears more of the view.
-          m.needsUpdate = true;
-        });
-        obj.material = Array.isArray(original) ? clones : clones[0];
-        losFadedObjects.set(obj, { original, clones });
+      const closestX = camX + t * dx;
+      const closestZ = camZ + t * dz;
+      const distToRay = Math.hypot(o.cx - closestX, o.cz - closestZ);
+      // Slightly broader than v95 to keep the larger clear-view corridor requested.
+      const occRadius = Math.max(3.1, (o.radius || 5) * 0.62);
+      const inFrontOfPlayer = t > 0.04 && t < 0.985;
+      const heightBlocks = (me.y + 1.8) < (o.topY || 12) && camY > (me.y + 0.5);
+      const underDeck = o.isDeck && me.y < (o.topY - 0.15) &&
+        me.x >= o.minX && me.x <= o.maxX && me.z >= o.minZ && me.z <= o.maxZ;
+      if (underDeck || (distToRay < occRadius && inFrontOfPlayer && heightBlocks)) target = 0.18;
+      for (const m of o.mats) {
+        m.transparent = true;
+        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
       }
     }
-    // Keep a steady, soft transition without repeating expensive raycasts.
-    for (const record of losFadedObjects.values()) {
-      record.clones.forEach(mat => {
-        if (mat && typeof mat.opacity === "number") mat.opacity += (0.20 - mat.opacity) * Math.min(1, dt * 18);
-      });
+    for (const st of stairOccludeMats) {
+      let target = 1.0;
+      let t = 0;
+      if (segLenSq > 0.0001) {
+        t = Math.max(0, Math.min(1, ((st.cx - camX) * dx + (st.cz - camZ) * dz) / segLenSq));
+      }
+      const distToRay = Math.hypot(st.cx - (camX + t * dx), st.cz - (camZ + t * dz));
+      const blocking = distToRay < 3.8 && t > 0.04 && t < 0.985 &&
+        (me.y < st.yTop - 0.3 && me.y >= st.yBottom - 1.0);
+      if (blocking) target = 0.22;
+      for (const m of st.mats) {
+        m.transparent = true;
+        m.opacity += (target - m.opacity) * Math.min(1, dt * 12);
+      }
     }
   }
 
@@ -5597,6 +5519,7 @@ function updateEnvironmentAnimations(dt) {
             mountEl.appendChild(renderer.domElement);
           }
         }
+        refreshDynamicShadows();
         renderer.render(scene, camera);
       }
     } catch (err) {
