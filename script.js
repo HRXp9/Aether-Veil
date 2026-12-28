@@ -1158,8 +1158,8 @@
   const GRAPHICS_PRESETS = {
     // HIGH prioritises crisp shadow detail: a 4K shadow map and the sharper PCF filter.
     high: { pixelRatio: 2, shadowSize: 4096, shadowType: THREE.PCFShadowMap, shadows: true },
-    // BALANCED keeps soft-edged shadows, with enough map detail for clean movement.
-    balanced: { pixelRatio: 1.25, shadowSize: 2048, shadowType: THREE.PCFSoftShadowMap, shadows: true },
+    // BALANCED uses the same crisp PCF shadow filter as HIGH, with a smaller map.
+    balanced: { pixelRatio: 1.25, shadowSize: 2048, shadowType: THREE.PCFShadowMap, shadows: true },
     // Keep a native 1x render floor in PERFORMANCE so player name tags are not
     // additionally softened by sub-1x framebuffer rendering. Their 512x128
     // CanvasTexture is shared unchanged across every graphics preset.
